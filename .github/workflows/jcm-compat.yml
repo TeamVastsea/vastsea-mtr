@@ -1,0 +1,123 @@
+name: Vastsea JCM compatibility release
+
+on:
+  schedule:
+    - cron: '19 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/jcm-compat.yml'
+      - 'tools/jcm-compat/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jcm-compat-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.upstream.outputs.tag }}
+      upstream_url: ${{ steps.upstream.outputs.upstream_url }}
+      file: ${{ steps.upstream.outputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check upstream stable release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=DistrictOfJoban/Joban-Client-Mod
+          gh api "repos/$repo/releases/latest" > "$RUNNER_TEMP/jcm-release.json"
+          upstream_tag=$(jq -r '.tag_name' "$RUNNER_TEMP/jcm-release.json")
+          [[ "$upstream_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${upstream_tag#v}
+          upstream_file="JCM-forge-$version+1.20.1.jar"
+          asset=$(jq -c --arg name "$upstream_file" '.assets[] | select(.name == $name)' "$RUNNER_TEMP/jcm-release.json")
+          if [[ -z "$asset" ]]; then
+            echo "The latest stable JCM release has no Forge 1.20.1 asset."
+            exit 0
+          fi
+
+          tag="vastsea-jcm-$upstream_tag-forge-1.20.1"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$tag\" and .draft == false) | .tag_name")
+            if [[ -n "$released" ]]; then
+              echo "$tag is already published."
+              exit 0
+            fi
+          fi
+
+          digest=$(jq -r '.digest' <<< "$asset")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          url=$(jq -r '.browser_download_url' <<< "$asset")
+          [[ "$url" == "https://github.com/$repo/releases/download/$upstream_tag/"* ]]
+          curl --fail --silent --show-error --location --retry 3 "$url" -o "$RUNNER_TEMP/upstream-jcm.jar"
+          echo "${digest#sha256:}  $RUNNER_TEMP/upstream-jcm.jar" | sha256sum --check
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$repo/contents/LICENSE?ref=$upstream_tag" > "$RUNNER_TEMP/jcm-license.txt"
+          {
+            echo "tag=$tag"
+            echo "upstream_url=https://github.com/$repo/releases/tag/$upstream_tag"
+            echo "file=Vastsea-$upstream_file"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        if: steps.upstream.outputs.tag != ''
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build adapted Forge JAR
+        if: steps.upstream.outputs.tag != ''
+        env:
+          FILE: ${{ steps.upstream.outputs.file }}
+        run: |
+          mkdir -p dist
+          ./tools/jcm-compat/build.sh "$RUNNER_TEMP/upstream-jcm.jar" "$RUNNER_TEMP/jcm-license.txt" "dist/$FILE"
+          (cd dist && sha256sum "$FILE" > "$FILE.sha256")
+
+      - uses: actions/upload-artifact@v4
+        if: steps.upstream.outputs.tag != ''
+        with:
+          name: vastsea-jcm
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.tag != '' && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vastsea-jcm
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          UPSTREAM_URL: ${{ needs.build.outputs.upstream_url }}
+          FILE: ${{ needs.build.outputs.file }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG is already published."
+            exit 0
+          fi
+          printf '%s\n\n%s\n' \
+            "Forge 1.20.1 JCM compatibility build for Vastsea MTR's OBJ instancing patch." \
+            "Use this JAR in place of the original JCM JAR. Upstream: $UPSTREAM_URL" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "dist/$FILE" "dist/$FILE.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "${FILE%.jar}" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
