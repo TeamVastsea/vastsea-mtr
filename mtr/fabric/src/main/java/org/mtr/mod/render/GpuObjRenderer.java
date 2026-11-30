@@ -9,7 +9,6 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.mtr.mapping.holder.Matrix4f;
 import org.mtr.mapping.holder.Vector3d;
 import org.mtr.mapping.mapper.GraphicsHolder;
-import org.mtr.mapping.mapper.OptimizedRenderer;
 import org.mtr.mapping.render.batch.MaterialProperties;
 import org.mtr.mapping.render.object.InstancedDrawHelper;
 import org.mtr.mapping.render.object.VertexArray;
@@ -75,6 +74,7 @@ public final class GpuObjRenderer implements IGui {
 	private double frameOffsetY;
 	private double frameOffsetZ;
 	private boolean frameActive;
+	private boolean renderingShadows;
 	private boolean failed;
 	@Nullable
 	private GraphicsHolder frameGraphicsHolder;
@@ -82,11 +82,12 @@ public final class GpuObjRenderer implements IGui {
 	private GpuObjRenderer() {
 	}
 
-	public void beginFrame(Vector3d offset, GraphicsHolder graphicsHolder) {
+	public void beginFrame(Vector3d offset, GraphicsHolder graphicsHolder, boolean renderingShadows) {
 		frameOffsetX = offset.getXMapped();
 		frameOffsetY = offset.getYMapped();
 		frameOffsetZ = offset.getZMapped();
 		frameActive = true;
+		this.renderingShadows = renderingShadows;
 		frameGraphicsHolder = graphicsHolder;
 	}
 
@@ -114,7 +115,7 @@ public final class GpuObjRenderer implements IGui {
 	}
 
 	public boolean canQueueVehicle() {
-		return isFrameActive() && GL.getCapabilities().OpenGL33 && !OptimizedRenderer.renderingShadows()
+		return isFrameActive() && !renderingShadows && GL.getCapabilities().OpenGL33
 				&& org.mtr.mapping.render.tool.Utilities.canUseCustomShader();
 	}
 

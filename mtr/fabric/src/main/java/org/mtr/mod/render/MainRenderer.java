@@ -84,7 +84,8 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		}
 
 		final long millisElapsed;
-		if (OptimizedRenderer.renderingShadows()) {
+		final boolean renderingShadows = OptimizedRenderer.renderingShadows();
+		if (renderingShadows) {
 			if (Config.getClient().getDisableShadowsForShaders()) {
 				return;
 			}
@@ -112,7 +113,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		final boolean gpuObjSupported = GpuObjCompat.isSupported();
 		GpuObjDebugStats.beginFrame(gpuObjSupported && (Config.getClient().getEnableGpuObjInstancing() || Config.getClient().getEnableGpuObjVehicleInstancing()));
 		if (gpuObjSupported) {
-			GpuObjRenderer.INSTANCE.beginFrame(offset, graphicsHolder);
+			GpuObjRenderer.INSTANCE.beginFrame(offset, graphicsHolder, renderingShadows);
 		}
 
 		final Vector3d cameraShakeOffset = clientPlayerEntity.getPos().subtract(offset);
