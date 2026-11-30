@@ -110,7 +110,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		}
 
 		final boolean gpuObjSupported = GpuObjCompat.isSupported();
-		GpuObjDebugStats.beginFrame(gpuObjSupported && Config.getClient().getEnableGpuObjInstancing());
+		GpuObjDebugStats.beginFrame(gpuObjSupported && (Config.getClient().getEnableGpuObjInstancing() || Config.getClient().getEnableGpuObjVehicleInstancing()));
 		if (gpuObjSupported) {
 			GpuObjRenderer.INSTANCE.beginFrame(offset, graphicsHolder);
 		}
@@ -178,6 +178,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 			} finally {
 				GlStateTracker.restore();
 			}
+			GpuObjRenderer.INSTANCE.drawFallbacks();
 		}
 		CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.render(!Config.getClient().getHideTranslucentParts());
 		if (gpuObjSupported) {

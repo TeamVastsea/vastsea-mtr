@@ -6,10 +6,12 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectObjectImmutablePair;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectSet;
 import org.mtr.mapping.holder.Matrix4f;
+import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.OptimizedModel;
 import org.mtr.mapping.mapper.TextHelper;
 import org.mtr.mapping.render.batch.MaterialProperties;
 import org.mtr.mod.Init;
+import org.mtr.mod.client.CustomResourceLoader;
 import org.mtr.mod.config.Config;
 import org.mtr.mod.generated.resource.RailResourceSchema;
 import org.mtr.mod.render.DynamicVehicleModel;
@@ -22,6 +24,7 @@ import org.mtr.mod.render.StaticObjMesh;
 import org.mtr.mod.render.StoredMatrixTransformations;
 
 import javax.annotation.Nullable;
+import java.util.function.Consumer;
 
 public final class RailResource extends RailResourceSchema implements StoredModelResourceBase {
 
@@ -82,7 +85,7 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 				return false;
 			}
 
-			if (!GpuObjCompat.isSupported()) {
+			if (!GpuObjCompat.isSupported() || !GpuObjRenderer.INSTANCE.canQueueInstanced()) {
 				GpuObjDebugStats.recordRailOutcome(false, GpuObjDebugStats.RailFallbackReason.OPTIMIZED_RENDERING_UNAVAILABLE);
 				return false;
 			}
@@ -105,10 +108,23 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 			final org.mtr.mapping.holder.Vector3d drawOffset = GpuObjDebugStats.shouldSkipCameraOffset() ? InstancingMatrixHelper.ZERO_OFFSET : GpuObjRenderer.INSTANCE.getFrameOffset();
 			final Matrix4f drawMatrix = GpuObjRenderer.INSTANCE.captureFrameMatrix(storedMatrixTransformations, drawOffset);
 			final OptimizedModelWrapper normalReferenceModel = diagnosticsEnabled ? getOptimizedModel() : null;
+			final Consumer<GraphicsHolder> fallback = graphicsHolder -> {
+				final ObjectObjectImmutablePair<OptimizedModelWrapper, DynamicVehicleModel> railModel = cachedRailResource.getData(true);
+				if (railModel != null && railModel.left() != null) {
+					storedMatrixTransformations.transform(graphicsHolder, GpuObjRenderer.INSTANCE.getFrameOffset());
+					try {
+						CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.queue(railModel.left(), graphicsHolder, light);
+					} finally {
+						graphicsHolder.pop();
+					}
+				}
+			};
 			boolean queuedAny = false;
 			for (final RailGpuCache.Entry entry : railGpuCache.entries) {
 				queuedAny = true;
-				final GpuObjDebugStats.DiagnosticSample diagnosticSample = GpuObjRenderer.INSTANCE.queue(entry.batchKey, entry.materialProperties, entry.mesh, drawMatrix, diagnosticMatrix, packedLight, 0xFFFFFFFF, useDefaultOffset, GpuObjDebugStats.Source.RAIL);
+				final GpuObjRenderer.QueuedMesh queuedMesh = GpuObjRenderer.INSTANCE.beginQueue(entry.batchKey, entry.materialProperties, entry.mesh, packedLight, 0xFFFFFFFF, GpuObjDebugStats.Source.RAIL);
+				queuedMesh.addFallback(fallback);
+				final GpuObjDebugStats.DiagnosticSample diagnosticSample = queuedMesh.queue(drawMatrix, diagnosticMatrix, useDefaultOffset);
 				if (diagnosticSample != null) {
 					diagnosticSample.setCaptureOffset(drawOffset);
 					diagnosticSample.setLight(light, packedLight);
@@ -129,12 +145,14 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 		if (!useDefaultOffset) {
 			storedMatrixTransformations.add(graphicsHolder -> graphicsHolder.translate(x, y, z));
 		}
-		storedMatrixTransformations.add(graphicsHolder -> {
-			graphicsHolder.rotateYRadians((float) (Math.PI / 2 - yaw + (flip ? Math.PI : 0)));
-			graphicsHolder.rotateXRadians((float) (Math.PI - pitch * (flip ? -1 : 1)));
-			graphicsHolder.rotateZDegrees(rollDegrees);
-		});
+		storedMatrixTransformations.add(graphicsHolder -> rotateRailModel(graphicsHolder, yaw, pitch, flip, rollDegrees));
 		return storedMatrixTransformations;
+	}
+
+	public static void rotateRailModel(GraphicsHolder graphicsHolder, double yaw, double pitch, boolean flip, float rollDegrees) {
+		graphicsHolder.rotateYRadians((float) (Math.PI / 2 - yaw + (flip ? Math.PI : 0)));
+		graphicsHolder.rotateXRadians((float) (Math.PI - pitch * (flip ? -1 : 1)));
+		graphicsHolder.rotateZDegrees(rollDegrees);
 	}
 
 	@Nullable

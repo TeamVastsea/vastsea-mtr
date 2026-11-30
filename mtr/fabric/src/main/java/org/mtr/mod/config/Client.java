@@ -47,6 +47,10 @@ public final class Client extends ClientSchema {
 		return enableGpuObjInstancing;
 	}
 
+	public boolean getEnableGpuObjVehicleInstancing() {
+		return enableGpuObjVehicleInstancing;
+	}
+
 	public boolean getUseMTRFont() {
 		return useMTRFont;
 	}
@@ -93,6 +97,10 @@ public final class Client extends ClientSchema {
 
 	public void toggleEnableGpuObjInstancing() {
 		enableGpuObjInstancing = !enableGpuObjInstancing;
+	}
+
+	public void toggleEnableGpuObjVehicleInstancing() {
+		enableGpuObjVehicleInstancing = !enableGpuObjVehicleInstancing;
 	}
 
 	public void toggleUseMTRFont() {
