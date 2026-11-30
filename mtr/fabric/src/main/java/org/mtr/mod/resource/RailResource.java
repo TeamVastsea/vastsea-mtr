@@ -145,14 +145,12 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 		if (!useDefaultOffset) {
 			storedMatrixTransformations.add(graphicsHolder -> graphicsHolder.translate(x, y, z));
 		}
-		storedMatrixTransformations.add(graphicsHolder -> rotateRailModel(graphicsHolder, yaw, pitch, flip, rollDegrees));
+		storedMatrixTransformations.add(graphicsHolder -> {
+			graphicsHolder.rotateYRadians((float) (Math.PI / 2 - yaw + (flip ? Math.PI : 0)));
+			graphicsHolder.rotateXRadians((float) (Math.PI - pitch * (flip ? -1 : 1)));
+			graphicsHolder.rotateZDegrees(rollDegrees);
+		});
 		return storedMatrixTransformations;
-	}
-
-	public static void rotateRailModel(GraphicsHolder graphicsHolder, double yaw, double pitch, boolean flip, float rollDegrees) {
-		graphicsHolder.rotateYRadians((float) (Math.PI / 2 - yaw + (flip ? Math.PI : 0)));
-		graphicsHolder.rotateXRadians((float) (Math.PI - pitch * (flip ? -1 : 1)));
-		graphicsHolder.rotateZDegrees(rollDegrees);
 	}
 
 	@Nullable

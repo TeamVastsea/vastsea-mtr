@@ -262,9 +262,7 @@ public class RenderRails implements IGui {
 					final double pitch = Math.atan2(y2 - y1, Math.sqrt(differenceX * differenceX + differenceZ * differenceZ));
 					final float rollDegrees = (float) ((x1 * z1) % 10) / 100;
 					if (!railResource.queueGpu((x1 + x3) / 2, (y1 + y2) / 2 + railResource.getModelYOffset(), (z1 + z3) / 2, yaw, pitch, flip, rollDegrees, light, true)) {
-						final StoredMatrixTransformations storedMatrixTransformations = new StoredMatrixTransformations((x1 + x3) / 2, (y1 + y2) / 2 + railResource.getModelYOffset(), (z1 + z3) / 2);
-						// Keep the callback here so add-on mixins can still target the rail statistics renderer.
-						storedMatrixTransformations.add(graphicsHolder -> RailResource.rotateRailModel(graphicsHolder, yaw, pitch, flip, rollDegrees));
+						final StoredMatrixTransformations storedMatrixTransformations = RailResource.createStoredMatrixTransformations((x1 + x3) / 2, (y1 + y2) / 2 + railResource.getModelYOffset(), (z1 + z3) / 2, yaw, pitch, flip, rollDegrees, true);
 						railResource.render(storedMatrixTransformations, light);
 					}
 					renderType[1] = true;
