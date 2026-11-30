@@ -1,5 +1,8 @@
 package org.mtr.mod.render;
 
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GLCapabilities;
 import org.mtr.libraries.it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -15,14 +18,18 @@ import org.mtr.mapping.render.vertex.VertexAttributeMapping;
 import org.mtr.mapping.render.vertex.VertexAttributeState;
 import org.mtr.mapping.render.vertex.VertexAttributeSource;
 import org.mtr.mapping.render.vertex.VertexAttributeType;
-import org.mtr.mod.data.IGui;
 import org.mtr.mod.Init;
+import org.mtr.mod.data.IGui;
 import org.mtr.mod.resource.RenderStage;
 
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.Consumer;
 
 public final class GpuObjRenderer implements IGui {
 
@@ -52,6 +59,7 @@ public final class GpuObjRenderer implements IGui {
 	private static final VertexAttributeState DEFAULT_DRAW_STATE = new VertexAttributeState(ARGB_WHITE, GraphicsHolder.getDefaultLight(), org.mtr.mapping.render.tool.Utilities.create());
 	private static boolean loggedMissingInstanceDivisorSupport;
 	private static boolean loggedRenderFailure;
+	private static final VertexAttributeType[] INSTANCE_ATTRIBUTES = {VertexAttributeType.COLOR, VertexAttributeType.UV_LIGHTMAP, VertexAttributeType.MATRIX_MODEL};
 
 	private final ShaderManager shaderManager = new ShaderManager();
 	private final VertexBuffer instanceBuffer = new VertexBuffer();
@@ -66,17 +74,20 @@ public final class GpuObjRenderer implements IGui {
 	private double frameOffsetY;
 	private double frameOffsetZ;
 	private boolean frameActive;
+	private boolean renderingShadows;
+	private boolean failed;
 	@Nullable
 	private GraphicsHolder frameGraphicsHolder;
 
 	private GpuObjRenderer() {
 	}
 
-	public void beginFrame(Vector3d offset, GraphicsHolder graphicsHolder) {
+	public void beginFrame(Vector3d offset, GraphicsHolder graphicsHolder, boolean renderingShadows) {
 		frameOffsetX = offset.getXMapped();
 		frameOffsetY = offset.getYMapped();
 		frameOffsetZ = offset.getZMapped();
 		frameActive = true;
+		this.renderingShadows = renderingShadows;
 		frameGraphicsHolder = graphicsHolder;
 	}
 
@@ -87,6 +98,7 @@ public final class GpuObjRenderer implements IGui {
 	public void reload() {
 		clear();
 		batches.clear();
+		failed = false;
 		shaderManager.reloadShaders();
 	}
 
@@ -99,7 +111,39 @@ public final class GpuObjRenderer implements IGui {
 	}
 
 	public boolean isFrameActive() {
-		return frameActive && frameGraphicsHolder != null;
+		return !failed && frameActive && frameGraphicsHolder != null;
+	}
+
+	public boolean canQueueVehicle() {
+		return isFrameActive() && !renderingShadows && GL.getCapabilities().OpenGL33
+				&& org.mtr.mapping.render.tool.Utilities.canUseCustomShader();
+	}
+
+	public boolean canQueueInstanced() {
+		if (!isFrameActive()) {
+			return false;
+		}
+		final GLCapabilities capabilities = GL.getCapabilities();
+		return capabilities.OpenGL33 || capabilities.GL_ARB_instanced_arrays;
+	}
+
+	public void queueVehicle(VertexArray vertexArray, ObjBatchKey batchKey, Matrix4f drawMatrix, int light, Consumer<GraphicsHolder> fallback) {
+		final MaterialProperties material = vertexArray.materialProperties;
+		final BatchEntry batch = getBatch(batchKey, material);
+		final boolean newBatch = batch.activeMeshes.isEmpty();
+		final MeshEntry mesh = batch.meshes.computeIfAbsent(vertexArray, key -> new MeshEntry(vertexArray));
+		final boolean newMesh = mesh.instanceCount == 0;
+		if (newMesh) {
+			batch.activeMeshes.add(mesh);
+		}
+		scratchInstanceBuffer.clear();
+		putPackedColor(material.vertexAttributeState.color == null ? ARGB_WHITE : material.vertexAttributeState.color);
+		putPackedLight(material.vertexAttributeState.lightmapUV == null ? org.mtr.mapping.render.tool.Utilities.exchangeLightmapUVBits(light) : material.vertexAttributeState.lightmapUV);
+		scratchMatrixBuffer.clear();
+		drawMatrix.writeTo(scratchMatrixBuffer);
+		mesh.addInstance(scratchInstanceData);
+		mesh.fallbacks.add(fallback);
+		GpuObjDebugStats.recordInstanceQueued(GpuObjDebugStats.Source.VEHICLE, newBatch, newMesh);
 	}
 
 	@Nullable
@@ -108,17 +152,9 @@ public final class GpuObjRenderer implements IGui {
 	}
 
 	public QueuedMesh beginQueue(ObjBatchKey batchKey, MaterialProperties materialProperties, StaticObjMesh staticObjMesh, int packedLight, int packedColor, GpuObjDebugStats.Source source) {
-		final BatchEntry batchEntry = batches.computeIfAbsent(batchKey, key -> new BatchEntry(materialProperties));
-		final boolean newBatch = !batchEntry.activeThisFrame;
-		if (!batchEntry.activeThisFrame) {
-			batchEntry.activeThisFrame = true;
-			activeBatches.add(batchEntry);
-			if (!batchKey.translucent) {
-				activeOpaqueBatchesByStage[batchKey.renderStage.ordinal()].add(batchEntry);
-			}
-		}
-
-		final MeshEntry meshEntry = batchEntry.meshes.computeIfAbsent(staticObjMesh, MeshEntry::new);
+		final BatchEntry batchEntry = getBatch(batchKey, materialProperties);
+		final boolean newBatch = batchEntry.activeMeshes.isEmpty();
+		final MeshEntry meshEntry = batchEntry.meshes.computeIfAbsent(staticObjMesh, key -> new MeshEntry(staticObjMesh));
 		final boolean newMesh = meshEntry.instanceCount == 0;
 		if (meshEntry.instanceCount == 0) {
 			batchEntry.activeMeshes.add(meshEntry);
@@ -127,6 +163,18 @@ public final class GpuObjRenderer implements IGui {
 		final int effectivePackedColor = packedColor == ARGB_WHITE ? staticObjMesh.materialColor : packedColor;
 		final int effectivePackedLight = materialProperties.vertexAttributeState.lightmapUV == null ? packedLight : materialProperties.vertexAttributeState.lightmapUV;
 		return new QueuedMesh(source, batchKey, staticObjMesh, meshEntry, newBatch, newMesh, effectivePackedColor, effectivePackedLight, materialProperties);
+	}
+
+	private BatchEntry getBatch(ObjBatchKey batchKey, MaterialProperties materialProperties) {
+		final BatchEntry batch = batches.computeIfAbsent(batchKey, key -> new BatchEntry(materialProperties));
+		if (!batch.activeThisFrame) {
+			batch.activeThisFrame = true;
+			activeBatches.add(batch);
+			if (!batchKey.translucent) {
+				activeOpaqueBatchesByStage[batchKey.renderStage.ordinal()].add(batch);
+			}
+		}
+		return batch;
 	}
 
 	private GpuObjDebugStats.DiagnosticSample queue(MeshEntry meshEntry, ObjBatchKey batchKey, StaticObjMesh staticObjMesh, Matrix4f drawMatrix, @Nullable Matrix4f diagnosticMatrix, int effectivePackedLight, int effectivePackedColor, boolean useDefaultOffset, GpuObjDebugStats.Source source, boolean newBatch, boolean newMesh, MaterialProperties materialProperties) {
@@ -170,36 +218,57 @@ public final class GpuObjRenderer implements IGui {
 		final boolean collectTimings = GpuObjDebugStats.shouldCollectTimings();
 		final long startNanos = collectTimings ? System.nanoTime() : 0;
 		try {
+			if (activeBatches.isEmpty()) {
+				return;
+			}
 			if (!shaderManager.isReady()) {
 				shaderManager.reloadShaders();
+				if (!shaderManager.isReady()) {
+					throw new IllegalStateException("Instanced shaders unavailable");
+				}
 			}
 
-			for (final RenderStage renderStage : RenderStage.values()) {
-				final ObjectArrayList<BatchEntry> batchEntries = activeOpaqueBatchesByStage[renderStage.ordinal()];
-				for (int i = 0; i < batchEntries.size(); i++) {
-					final BatchEntry batchEntry = batchEntries.get(i);
-					final boolean diagnosticBatch = batchEntry.hasDiagnosticSample(GpuObjDebugStats.Source.VEHICLE);
-					final GpuObjGlStateGuard.State beforeState = diagnosticBatch ? GpuObjGlStateGuard.captureState() : null;
-					try (final GpuObjGlStateGuard ignored = GpuObjGlStateGuard.capture()) {
+			try (final GpuObjGlStateGuard ignored = GpuObjGlStateGuard.capture()) {
+				for (final RenderStage renderStage : RenderStage.values()) {
+					final ObjectArrayList<BatchEntry> batchEntries = activeOpaqueBatchesByStage[renderStage.ordinal()];
+					for (int i = 0; i < batchEntries.size(); i++) {
+						final BatchEntry batchEntry = batchEntries.get(i);
+						final boolean diagnosticBatch = batchEntry.hasDiagnosticSample(GpuObjDebugStats.Source.VEHICLE);
+						final GpuObjGlStateGuard.State beforeState = diagnosticBatch ? GpuObjGlStateGuard.captureState() : null;
 						renderBatch(batchEntry, offset);
 						if (diagnosticBatch) {
 							GpuObjDebugStats.recordVehicleBatchGlState(beforeState, GpuObjGlStateGuard.captureState());
 						}
-					} catch (RuntimeException e) {
-						GpuObjDebugStats.recordRenderFailure(e);
-						if (!loggedRenderFailure) {
-							loggedRenderFailure = true;
-							Init.LOGGER.warn("[MTR Debug] GPU OBJ instancing render failed; skipping the remaining GPU OBJ batches for this frame.", e);
-						}
-						return;
 					}
 				}
+			}
+		} catch (RuntimeException e) {
+			failed = true;
+			GpuObjDebugStats.recordRenderFailure(e);
+			if (!loggedRenderFailure) {
+				loggedRenderFailure = true;
+				Init.LOGGER.warn("GPU OBJ instancing failed; using ordinary rendering until resources reload", e);
 			}
 		} finally {
 			if (collectTimings) {
 				GpuObjDebugStats.recordRenderOpaqueNanos(System.nanoTime() - startNanos);
 			}
 		}
+	}
+
+	public void drawFallbacks() {
+		if (!failed) {
+			return;
+		}
+		final Set<Consumer<GraphicsHolder>> fallbacks = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (final BatchEntry batch : activeBatches) {
+			for (final MeshEntry mesh : batch.activeMeshes) {
+				if (!mesh.drawn) {
+					fallbacks.addAll(mesh.fallbacks);
+				}
+			}
+		}
+		fallbacks.forEach(fallback -> fallback.accept(frameGraphicsHolder));
 	}
 
 	private void renderBatch(BatchEntry batchEntry, Vector3d offset) {
@@ -252,17 +321,42 @@ public final class GpuObjRenderer implements IGui {
 		}
 
 		final VertexArray vertexArray = meshEntry.getOrCreateVertexArray(materialProperties);
+		final boolean sharedVehicleArray = meshEntry.staticObjMesh == null;
 		vertexArray.bind();
-		InstancedDrawHelper.setupInstanceAttributePointers(instanceBuffer, VERTEX_ATTRIBUTE_MAPPING, meshEntry.instanceOffsetBytes, VertexAttributeType.COLOR, VertexAttributeType.UV_LIGHTMAP, VertexAttributeType.MATRIX_MODEL);
+		try {
+			if (sharedVehicleArray) {
+				setVehicleInstanceAttributes(true);
+			}
+			drawMesh(materialProperties, meshEntry, offset, vertexArray);
+		} finally {
+			if (sharedVehicleArray) {
+				// These attributes are global in the ordinary VAO.
+				setVehicleInstanceAttributes(false);
+			}
+		}
+	}
+
+	private static void setVehicleInstanceAttributes(boolean enabled) {
+		for (final VertexAttributeType attribute : INSTANCE_ATTRIBUTES) {
+			attribute.toggleAttributeArray(enabled);
+			for (int i = 0; i < attribute.span; i++) {
+				GL33.glVertexAttribDivisor(attribute.location + i, enabled ? 1 : 0);
+			}
+		}
+	}
+
+	private void drawMesh(MaterialProperties materialProperties, MeshEntry meshEntry, Vector3d offset, VertexArray vertexArray) {
+		InstancedDrawHelper.setupInstanceAttributePointers(instanceBuffer, VERTEX_ATTRIBUTE_MAPPING, meshEntry.instanceOffsetBytes, INSTANCE_ATTRIBUTES);
 		DEFAULT_DRAW_STATE.apply();
 		materialProperties.vertexAttributeState.apply();
 		if (meshEntry.diagnosticSample != null) {
 			meshEntry.diagnosticSample.setDrawVertexArrayState(vertexArray.materialProperties);
 		}
-		GpuObjDebugStats.finalizeDiagnosticSample(meshEntry.diagnosticSample, offset, instanceCount);
+		GpuObjDebugStats.finalizeDiagnosticSample(meshEntry.diagnosticSample, offset, meshEntry.instanceCount);
 		final boolean collectTimings = GpuObjDebugStats.shouldCollectTimings();
 		final long drawStartNanos = collectTimings ? System.nanoTime() : 0;
-		InstancedDrawHelper.drawElementsInstanced(meshEntry.staticObjMesh.vertexArray, instanceCount);
+		InstancedDrawHelper.drawElementsInstanced(vertexArray, meshEntry.instanceCount);
+		meshEntry.drawn = true;
 		if (collectTimings) {
 			GpuObjDebugStats.recordInstanceDrawNanos(System.nanoTime() - drawStartNanos);
 		}
@@ -319,7 +413,7 @@ public final class GpuObjRenderer implements IGui {
 	private static final class BatchEntry {
 
 		private final MaterialProperties materialProperties;
-		private final Object2ObjectOpenHashMap<StaticObjMesh, MeshEntry> meshes = new Object2ObjectOpenHashMap<>();
+		private final Object2ObjectOpenHashMap<Object, MeshEntry> meshes = new Object2ObjectOpenHashMap<>();
 		private final ObjectArrayList<MeshEntry> activeMeshes = new ObjectArrayList<>();
 		private boolean activeThisFrame;
 
@@ -329,7 +423,12 @@ public final class GpuObjRenderer implements IGui {
 
 		private void clear() {
 			for (int i = 0; i < activeMeshes.size(); i++) {
-				activeMeshes.get(i).clear();
+				final MeshEntry mesh = activeMeshes.get(i);
+				if (mesh.staticObjMesh == null) {
+					// Vehicle VAOs are owned and may be retired by the ordinary cache.
+					meshes.remove(mesh.vertexArray);
+				}
+				mesh.clear();
 			}
 			activeMeshes.clear();
 		}
@@ -346,7 +445,10 @@ public final class GpuObjRenderer implements IGui {
 
 	private static final class MeshEntry {
 
+		@Nullable
 		private final StaticObjMesh staticObjMesh;
+		private final ObjectArrayList<Consumer<GraphicsHolder>> fallbacks = new ObjectArrayList<>();
+		private boolean drawn;
 		private final ByteArrayList payload = new ByteArrayList();
 		private VertexArray vertexArray;
 		private GpuObjDebugStats.DiagnosticSample diagnosticSample;
@@ -357,7 +459,14 @@ public final class GpuObjRenderer implements IGui {
 			this.staticObjMesh = staticObjMesh;
 		}
 
+		private MeshEntry(VertexArray vertexArray) {
+			this.staticObjMesh = null;
+			this.vertexArray = vertexArray;
+		}
+
 		private void clear() {
+			fallbacks.clear();
+			drawn = false;
 			diagnosticSample = null;
 			payload.clear();
 			instanceOffsetBytes = 0;
@@ -404,6 +513,10 @@ public final class GpuObjRenderer implements IGui {
 			this.effectivePackedColor = effectivePackedColor;
 			this.effectivePackedLight = effectivePackedLight;
 			this.materialProperties = materialProperties;
+		}
+
+		public void addFallback(Consumer<GraphicsHolder> fallback) {
+			meshEntry.fallbacks.add(fallback);
 		}
 
 		@Nullable

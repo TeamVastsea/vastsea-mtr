@@ -97,7 +97,7 @@ final class GpuObjGlStateGuard implements AutoCloseable {
 			GL11.glCullFace(cullFaceMode);
 			GL11.glFrontFace(frontFace);
 			GL11.glPolygonOffset(polygonOffsetFactor, polygonOffsetUnits);
-			GL20.glUseProgram(currentProgram);
+			// ShaderInstance caches the bound program. Leave it current, as the ordinary renderer does.
 			GL30.glBindVertexArray(vertexArray);
 			GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
 			if (hasElementArrayBufferState) {

@@ -6,6 +6,7 @@ import org.mtr.core.tool.Utilities;
 import org.mtr.libraries.it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.*;
 import org.mtr.mapping.holder.Box;
+import org.mtr.mapping.holder.Matrix4f;
 import org.mtr.mapping.holder.MutableText;
 import org.mtr.mapping.mapper.TextHelper;
 import org.mtr.mod.Init;
@@ -14,6 +15,8 @@ import org.mtr.mod.config.Config;
 import org.mtr.mod.data.VehicleExtension;
 import org.mtr.mod.generated.resource.VehicleResourceSchema;
 import org.mtr.mod.render.DynamicVehicleModel;
+import org.mtr.mod.render.GpuObjCompat;
+import org.mtr.mod.render.GpuObjRenderer;
 import org.mtr.mod.render.MainRenderer;
 import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.StoredMatrixTransformations;
@@ -519,9 +522,28 @@ public final class VehicleResource extends VehicleResourceSchema {
 		optimizedModels.forEach((partCondition, optimizedModel) -> {
 			if (matchesCondition(vehicle, partCondition, noOpenDoorways)) {
 				MainRenderer.scheduleRender(QueuedRenderLayer.TEXT, (graphicsHolder, offset) -> {
+					final boolean useInstancing = Config.getClient().getEnableGpuObjVehicleInstancing()
+							&& GpuObjCompat.isSupported() && GpuObjRenderer.INSTANCE.canQueueVehicle();
+					final OptimizedModelWrapper.VehicleMeshes meshes = useInstancing ? optimizedModel.getVehicleMeshes() : null;
 					storedMatrixTransformations.transform(graphicsHolder, offset);
-					CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.queue(optimizedModel, graphicsHolder, light);
-					graphicsHolder.pop();
+					try {
+						if (meshes != null && !meshes.instanced.isEmpty()) {
+							final Matrix4f matrix = graphicsHolder.copyPositionMatrix();
+							for (final OptimizedModelWrapper.VehicleMesh mesh : meshes.instanced) {
+								GpuObjRenderer.INSTANCE.queueVehicle(mesh.vertexArray, mesh.batchKey, matrix, light, fallbackGraphics -> {
+									storedMatrixTransformations.transform(fallbackGraphics, offset);
+									try {
+										CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.queue(mesh.ordinary, fallbackGraphics, light);
+									} finally {
+										fallbackGraphics.pop();
+									}
+								});
+							}
+						}
+						CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.queue(meshes == null ? optimizedModel : meshes.ordinary, graphicsHolder, light);
+					} finally {
+						graphicsHolder.pop();
+					}
 				});
 			}
 		});
