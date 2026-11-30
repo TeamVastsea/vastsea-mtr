@@ -46,7 +46,8 @@ jobs:
             exit 0
           fi
 
-          tag="vastsea-jcm-$upstream_tag-forge-1.20.1"
+          compat_revision=r2
+          tag="vastsea-jcm-$upstream_tag-forge-1.20.1-$compat_revision"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
               --jq ".[] | select(.tag_name == \"$tag\" and .draft == false) | .tag_name")
@@ -67,7 +68,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "upstream_url=https://github.com/$repo/releases/tag/$upstream_tag"
-            echo "file=Vastsea-$upstream_file"
+            echo "file=Vastsea-${upstream_file%.jar}-$compat_revision.jar"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
