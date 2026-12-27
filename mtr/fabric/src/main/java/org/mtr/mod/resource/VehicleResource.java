@@ -17,6 +17,8 @@ import org.mtr.mod.generated.resource.VehicleResourceSchema;
 import org.mtr.mod.render.DynamicVehicleModel;
 import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjRenderer;
+import org.mtr.mod.render.LodModel;
+import org.mtr.mod.render.LodModelCache;
 import org.mtr.mod.render.MainRenderer;
 import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.StoredMatrixTransformations;
@@ -291,6 +293,31 @@ public final class VehicleResource extends VehicleResourceSchema {
 		iterateModels(getAllModels(carNumber, totalCars), modelConsumer);
 	}
 
+	@Nullable
+	public LodModel getLodModel(int carNumber, int totalCars) {
+		final int modelCar = extraModelsSupplier == null ? 0 : carNumber;
+		final int modelCount = extraModelsSupplier == null ? 0 : totalCars;
+		final long variant = (long) modelCar << 32 | (modelCount & 0xFFFFFFFFL);
+		final LodModel cached = LodModelCache.getVehicle(this, variant);
+		if (cached != null) {
+			return cached;
+		}
+
+		final ObjectArrayList<Box> parts = new ObjectArrayList<>();
+		for (final VehicleModel model : loadModelList(modelCar, modelCount)) {
+			if (model != null) {
+				final DynamicVehicleModel loaded = model.cachedModel.getData(false, LodModelCache::hasParts);
+				if (loaded == null) {
+					return null;
+				}
+				LodModelCache.collectParts(loaded, parts);
+			}
+		}
+		final LodModel generated = new LodModel(parts);
+		LodModelCache.putVehicle(this, variant, generated);
+		return generated;
+	}
+
 	public void iterateBogieModels(int bogieIndex, ModelConsumer modelConsumer) {
 		if (Utilities.isBetween(bogieIndex, 0, 1)) {
 			iterateModels(bogieIndex == 0 ? bogie1Models : bogie2Models, modelConsumer);
@@ -401,18 +428,7 @@ public final class VehicleResource extends VehicleResourceSchema {
 	private CachedResource<CachedResource<CachedResource<VehicleResourceCacheHolder>>> cachedVehicleResourceInitializer(int carNumber, int totalCars, boolean force) {
 		final int modelLifespan = shouldPreload ? Integer.MAX_VALUE : VehicleModel.MODEL_LIFESPAN;
 		return new CachedResource<>(() -> {
-			final ObjectArrayList<VehicleModel> allModelsList = allModels.computeIfAbsent(carNumber, key -> new Int2ObjectAVLTreeMap<>()).computeIfAbsent(totalCars, key -> new ObjectArrayList<>());
-			allModelsList.clear();
-			allModelsList.addAll(models);
-
-			if (extraModelsSupplier != null) {
-				final long startMillis = System.currentTimeMillis();
-				allModelsList.addAll(extraModelsSupplier.apply(carNumber, totalCars));
-				final long endMillis = System.currentTimeMillis();
-				if (endMillis - startMillis >= 100) {
-					Init.LOGGER.warn("[{}] Model loading took {} ms, which is longer than usual!", id, endMillis - startMillis);
-				}
-			}
+			final ObjectArrayList<VehicleModel> allModelsList = loadModelList(carNumber, totalCars);
 
 			final ObjectArrayList<VehicleModel> modelsToInitialize = new ObjectArrayList<>();
 			modelsToInitialize.addAll(allModelsList);
@@ -466,6 +482,21 @@ public final class VehicleResource extends VehicleResourceSchema {
 				}, modelLifespan);
 			}, modelLifespan);
 		}, modelLifespan);
+	}
+
+	private ObjectArrayList<VehicleModel> loadModelList(int carNumber, int totalCars) {
+		if (extraModelsSupplier == null) {
+			return models;
+		}
+		return allModels.computeIfAbsent(carNumber, key -> new Int2ObjectAVLTreeMap<>()).computeIfAbsent(totalCars, key -> {
+			final long startMillis = System.currentTimeMillis();
+			final ObjectArrayList<VehicleModel> modelList = new ObjectArrayList<>(models);
+			modelList.addAll(extraModelsSupplier.apply(carNumber, totalCars));
+			if (System.currentTimeMillis() - startMillis >= 100) {
+				Init.LOGGER.warn("[{}] Model loading took more than 100 ms", id);
+			}
+			return modelList;
+		});
 	}
 
 	private Supplier<VehicleSoundBase> createVehicleSoundBaseInitializer() {

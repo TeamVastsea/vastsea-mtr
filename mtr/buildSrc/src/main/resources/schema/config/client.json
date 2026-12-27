@@ -37,6 +37,10 @@
 		"enableGpuObjVehicleInstancing": {
 			"type": "boolean"
 		},
+		"enableDistantHorizonsRendering": {
+			"type": "boolean",
+			"default": true
+		},
 		"useMTRFont": {
 			"type": "boolean"
 		},

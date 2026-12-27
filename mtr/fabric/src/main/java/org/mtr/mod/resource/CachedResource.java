@@ -3,6 +3,7 @@ package org.mtr.mod.resource;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 import javax.annotation.Nullable;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public final class CachedResource<T> {
@@ -25,15 +26,20 @@ public final class CachedResource<T> {
 
 	@Nullable
 	public T getData(boolean force) {
+		return getData(force, null);
+	}
+
+	@Nullable
+	public T getData(boolean force, @Nullable Predicate<T> isUsable) {
 		if (force || canFetchCache) {
 			final long currentMillis = System.currentTimeMillis();
-			if (data == null || currentMillis > expiry) {
+			if (data == null || currentMillis > expiry || isUsable != null && !isUsable.test(data)) {
 				data = dataSupplier.get();
 				canFetchCache = false;
 			}
 			expiry = currentMillis + lifespan;
 		}
-		return data;
+		return data == null || isUsable != null && !isUsable.test(data) ? null : data;
 	}
 
 	public static void tick() {

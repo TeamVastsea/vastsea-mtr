@@ -11,13 +11,17 @@ import org.mtr.mod.config.Client;
 import org.mtr.mod.config.Config;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
+import org.mtr.mod.render.DistantHorizonsCompat;
 
 import javax.annotation.Nullable;
 
 public class ConfigScreen extends MTRScreenBase implements IGui {
 
 	private final Client client = Config.getClient();
+	@Nullable
+	private final DistantHorizonsCompat distantHorizons = DistantHorizonsCompat.instance;
 
+	private final ButtonWidgetExtension buttonDistantHorizons;
 	private final ButtonWidgetExtension buttonShowAnnouncementMessages;
 	private final ButtonWidgetExtension buttonUseTTSAnnouncements;
 	private final ButtonWidgetExtension buttonHideTranslucentParts;
@@ -39,6 +43,12 @@ public class ConfigScreen extends MTRScreenBase implements IGui {
 	public ConfigScreen(@Nullable Screen previousScreen) {
 		super(previousScreen);
 
+		buttonDistantHorizons = new ButtonWidgetExtension(0, 0, 0, BUTTON_HEIGHT, TextHelper.translatable("menu.options"), button -> {
+			if (distantHorizons != null) {
+				saveSliderValues();
+				MinecraftClient.getInstance().openScreen(new Screen(new DistantHorizonsConfigScreen(this, distantHorizons)));
+			}
+		});
 		buttonShowAnnouncementMessages = new ButtonWidgetExtension(0, 0, 0, BUTTON_HEIGHT, TextHelper.literal(""), button -> {
 			client.toggleChatAnnouncements();
 			setButtonText(button, client.getChatAnnouncements());
@@ -86,6 +96,10 @@ public class ConfigScreen extends MTRScreenBase implements IGui {
 
 		int startY = TEXT_PADDING;
 		int i = 1;
+		if (distantHorizons != null) {
+			IDrawing.setPositionAndWidth(buttonDistantHorizons, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++) + SQUARE_SIZE, BUTTON_WIDTH);
+			addChild(new ClickableWidget(buttonDistantHorizons));
+		}
 		IDrawing.setPositionAndWidth(buttonShowAnnouncementMessages, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++) + SQUARE_SIZE, BUTTON_WIDTH);
 		IDrawing.setPositionAndWidth(buttonUseTTSAnnouncements, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++) + SQUARE_SIZE, BUTTON_WIDTH);
 		IDrawing.setPositionAndWidth(buttonHideTranslucentParts, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++) + SQUARE_SIZE, BUTTON_WIDTH);
@@ -139,6 +153,9 @@ public class ConfigScreen extends MTRScreenBase implements IGui {
 
 			final int yStart1 = SQUARE_SIZE + TEXT_PADDING + TEXT_PADDING / 2;
 			int i = 1;
+			if (distantHorizons != null) {
+				graphicsHolder.drawText(TranslationProvider.OPTIONS_MTR_DISTANT_HORIZONS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
+			}
 			graphicsHolder.drawText(TranslationProvider.OPTIONS_MTR_SHOW_ANNOUNCEMENT_MESSAGES.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
 			graphicsHolder.drawText(TranslationProvider.OPTIONS_MTR_USE_TTS_ANNOUNCEMENTS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
 			graphicsHolder.drawText(TranslationProvider.OPTIONS_MTR_HIDE_TRANSLUCENT_PARTS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
@@ -186,10 +203,14 @@ public class ConfigScreen extends MTRScreenBase implements IGui {
 	@Override
 	public void onClose2() {
 		super.onClose2();
-		client.setDynamicTextureResolution(sliderDynamicTextureResolution.getIntValue());
-		client.setVehicleOscillationMultiplier(sliderTrainOscillationMultiplier.getIntValue() / 10.0);
+		saveSliderValues();
 		DynamicTextureCache.instance.refresh();
 		Config.save();
+	}
+
+	private void saveSliderValues() {
+		client.setDynamicTextureResolution(sliderDynamicTextureResolution.getIntValue());
+		client.setVehicleOscillationMultiplier(sliderTrainOscillationMultiplier.getIntValue() / 10.0);
 	}
 
 	private void drawHeader(GraphicsHolder graphicsHolder) {

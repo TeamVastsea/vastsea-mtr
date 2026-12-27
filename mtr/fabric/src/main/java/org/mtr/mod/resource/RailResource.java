@@ -6,6 +6,7 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectObjectImmutablePair;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectSet;
 import org.mtr.mapping.holder.Matrix4f;
+import org.mtr.mapping.holder.Box;
 import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.OptimizedModel;
 import org.mtr.mapping.mapper.TextHelper;
@@ -19,6 +20,8 @@ import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjDebugStats;
 import org.mtr.mod.render.GpuObjRenderer;
 import org.mtr.mod.render.InstancingMatrixHelper;
+import org.mtr.mod.render.LodModel;
+import org.mtr.mod.render.LodModelCache;
 import org.mtr.mod.render.ObjBatchKey;
 import org.mtr.mod.render.StaticObjMesh;
 import org.mtr.mod.render.StoredMatrixTransformations;
@@ -66,6 +69,25 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 	public DynamicVehicleModel getDynamicVehicleModel() {
 		final ObjectObjectImmutablePair<OptimizedModelWrapper, DynamicVehicleModel> railResource = cachedRailResource.getData(false);
 		return railResource == null ? null : railResource.right();
+	}
+
+	@Nullable
+	public LodModel getLodModel(boolean load) {
+		LodModel lodModel = LodModelCache.getRail(this);
+		if (lodModel == null && load) {
+			final ObjectObjectImmutablePair<OptimizedModelWrapper, DynamicVehicleModel> loaded = cachedRailResource.getData(false,
+					model -> model.right() == null || LodModelCache.hasParts(model.right()));
+			if (loaded == null) {
+				return null;
+			}
+			final ObjectArrayList<Box> parts = new ObjectArrayList<>();
+			if (loaded.right() != null) {
+				LodModelCache.collectParts(loaded.right(), parts);
+			}
+			lodModel = new LodModel(parts);
+			LodModelCache.putRail(this, lodModel);
+		}
+		return lodModel;
 	}
 
 	@Override

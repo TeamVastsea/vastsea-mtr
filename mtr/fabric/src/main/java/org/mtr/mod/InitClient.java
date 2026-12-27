@@ -53,6 +53,8 @@ public final class InitClient {
 	private static long gameMillis = 0;
 	private static long lastPlayedTrainSoundsMillis = 0;
 	private static long lastUpdatePacketMillis = 0;
+	private static long lastDataRequestRadius;
+	private static BlockPos lastDataRequestPosition;
 	private static Runnable movePlayer;
 	private static ClientWorld lastClientWorld;
 
@@ -370,6 +372,8 @@ public final class InitClient {
 			lastMillis = System.currentTimeMillis();
 			gameMillis = 0;
 			lastUpdatePacketMillis = 0;
+			lastDataRequestRadius = 0;
+			lastDataRequestPosition = null;
 			DynamicTextureCache.instance.refresh();
 
 			// Clientside webserver for locally hosting the online system map
@@ -392,6 +396,9 @@ public final class InitClient {
 		});
 
 		REGISTRY_CLIENT.eventRegistryClient.registerClientDisconnect(() -> {
+			if (DistantHorizonsCompat.instance != null) {
+				DistantHorizonsCompat.instance.clear();
+			}
 			if (webserver != null) {
 				webserver.stop();
 				webserver = null;
@@ -426,19 +433,36 @@ public final class InitClient {
 				if (lastClientWorld == null || !lastClientWorld.equals(clientWorld)) {
 					lastClientWorld = clientWorld;
 					MinecraftClientData.reset();
+					lastDataRequestPosition = null;
+					if (DistantHorizonsCompat.instance != null) {
+						DistantHorizonsCompat.instance.clear();
+					}
 				}
 			}
 
 			BlockTrainAnnouncer.processQueue();
 			ResourcePackCreatorOperationServlet.tick(millisElapsed);
 
-			// If player is moving, send a request every 0.5 seconds to the server to fetch any new nearby data
+			// Coalesce chunk loads and changes to the camera position or DH view distance.
 			final ClientPlayerEntity clientPlayerEntity = MinecraftClient.getInstance().getPlayerMapped();
-			if (clientPlayerEntity != null && lastUpdatePacketMillis > 0 && getGameMillis() > lastUpdatePacketMillis) {
-				final DataRequest dataRequest = new DataRequest(clientPlayerEntity.getUuid(), Init.blockPosToPosition(MinecraftClient.getInstance().getGameRendererMapped().getCamera().getBlockPos()), MinecraftClientHelper.getRenderDistance() * 16L);
-				dataRequest.writeExistingIds(MinecraftClientData.getInstance());
-				InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketRequestData(dataRequest));
-				lastUpdatePacketMillis = 0;
+			if (clientWorld != null && clientPlayerEntity != null) {
+				final BlockPos cameraPosition = MinecraftClient.getInstance().getGameRendererMapped().getCamera().getBlockPos();
+				final int lodDistance = DistantHorizonsCompat.instance == null ? 0 : DistantHorizonsCompat.instance.getLodDistance();
+				final long vanillaDistance = MinecraftClientHelper.getRenderDistance() * 16L;
+				final boolean usesLodDistance = lodDistance > vanillaDistance;
+				final long requestRadius = usesLodDistance ? lodDistance + 16L : vanillaDistance;
+				if (lastUpdatePacketMillis == 0 && (requestRadius != lastDataRequestRadius || usesLodDistance && (
+						lastDataRequestPosition == null || !lastDataRequestPosition.isWithinDistance(Vector3i.cast(cameraPosition), 16)))) {
+					lastUpdatePacketMillis = getGameMillis() + 500;
+				}
+				if (lastUpdatePacketMillis > 0 && getGameMillis() > lastUpdatePacketMillis) {
+					final DataRequest dataRequest = new DataRequest(clientPlayerEntity.getUuid(), Init.blockPosToPosition(cameraPosition), requestRadius);
+					dataRequest.writeExistingIds(MinecraftClientData.getInstance());
+					InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketRequestData(dataRequest));
+					lastDataRequestRadius = requestRadius;
+					lastDataRequestPosition = cameraPosition;
+					lastUpdatePacketMillis = 0;
+				}
 			}
 		});
 

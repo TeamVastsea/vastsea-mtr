@@ -11,6 +11,7 @@ import org.mtr.mapping.mapper.ResourceManagerHelper;
 import org.mtr.mod.Init;
 import org.mtr.mod.Keys;
 import org.mtr.mod.config.Config;
+import org.mtr.mod.render.DistantHorizonsCompat;
 import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjDebugStats;
 import org.mtr.mod.render.GpuObjRenderer;
@@ -73,6 +74,9 @@ public class CustomResourceLoader {
 	}
 
 	public static void reload() {
+		if (DistantHorizonsCompat.instance != null) {
+			DistantHorizonsCompat.instance.clearCache();
+		}
 		MINECRAFT_MODEL_RESOURCES.clear();
 		MINECRAFT_TEXTURE_RESOURCES.clear();
 		RESOURCE_CACHE.clear();

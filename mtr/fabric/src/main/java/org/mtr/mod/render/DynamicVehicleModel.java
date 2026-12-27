@@ -17,6 +17,7 @@ import org.mtr.mod.data.VehicleExtension;
 import org.mtr.mod.resource.*;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstractMapping> {
@@ -32,23 +33,26 @@ public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstra
 
 	public DynamicVehicleModel(BlockbenchModel blockbenchModel, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id) {
 		super(blockbenchModel.getTextureWidth(), blockbenchModel.getTextureHeight());
+		final List<Box> lodParts = newLodParts();
 
 		final Object2ObjectOpenHashMap<String, BlockbenchElement> uuidToBlockbenchElement = new Object2ObjectOpenHashMap<>();
 		blockbenchModel.getElements().forEach(blockbenchElement -> uuidToBlockbenchElement.put(blockbenchElement.getUuid(), blockbenchElement));
 
 		final Object2ObjectOpenHashMap<String, ObjectObjectImmutablePair<ModelPartExtension, MutableBox>> nameToPart = new Object2ObjectOpenHashMap<>();
 		final Object2ObjectOpenHashMap<String, ObjectArrayList<ModelDisplayPart>> nameToDisplayParts = new Object2ObjectOpenHashMap<>();
+		final Object2ObjectOpenHashMap<String, List<Box>> nameToLodBounds = new Object2ObjectOpenHashMap<>();
 		blockbenchModel.getOutlines().forEach(blockbenchOutline -> {
 			final ObjectHolder<ModelPartExtension> parentModelPart = new ObjectHolder<>(this::createModelPart);
 			final MutableBox mutableBox = new MutableBox();
 			final ObjectArrayList<ModelDisplayPart> modelDisplayParts = new ObjectArrayList<>();
+			final List<Box> lodBounds = lodParts == null ? null : new ObjectArrayList<>();
 
 			iterateChildren(blockbenchOutline, null, id, new GroupTransformations(), (uuid, groupTransformations) -> {
 				final BlockbenchElement blockbenchElement = uuidToBlockbenchElement.remove(uuid);
 				if (blockbenchElement != null) {
 					final ModelDisplayPart modelDisplayPart = new ModelDisplayPart();
 					modelDisplayParts.add(modelDisplayPart);
-					mutableBox.add(blockbenchElement.setModelPart(parentModelPart.createAndGet().addChild(), groupTransformations, modelDisplayPart, (float) modelProperties.getModelYOffset()));
+					mutableBox.add(blockbenchElement.setModelPart(parentModelPart.createAndGet().addChild(), groupTransformations, modelDisplayPart, (float) modelProperties.getModelYOffset(), lodBounds));
 				}
 			});
 
@@ -59,28 +63,40 @@ public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstra
 			if (!modelDisplayParts.isEmpty()) {
 				nameToDisplayParts.put(blockbenchOutline.getName(), modelDisplayParts);
 			}
+			if (lodBounds != null && !lodBounds.isEmpty()) {
+				nameToLodBounds.put(blockbenchOutline.getName(), lodBounds);
+			}
 		});
 
 		buildModel();
 		modelProperties.addPartsIfEmpty(nameToPart.keySet());
 		this.texture = texture;
 		this.modelProperties = modelProperties;
-		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(texture, nameToPart, nameToDisplayParts, positionDefinitions, floors, doorways, materialGroupsForPartConditionAndRenderStage, materialGroupsForPartConditionAndRenderStageDoorsClosed));
+		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(texture, nameToPart, nameToDisplayParts, positionDefinitions, floors, doorways, materialGroupsForPartConditionAndRenderStage, materialGroupsForPartConditionAndRenderStageDoorsClosed, nameToLodBounds, lodParts));
+		LodModelCache.storeParts(this, lodParts);
 		testDoors(id);
 	}
 
 	public DynamicVehicleModel(Object2ObjectAVLTreeMap<String, OptimizedModel.ObjModel> nameToObjModels, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id) {
 		super(0, 0);
+		final List<Box> lodParts = newLodParts();
 		buildModel();
 		modelProperties.addPartsIfEmpty(nameToObjModels.keySet());
 		this.texture = texture;
 		this.modelProperties = modelProperties;
-		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(nameToObjModels, positionDefinitions, objModelsForPartConditionAndRenderStage, objModelsForPartConditionAndRenderStageDoorsClosed, modelProperties.getModelYOffset()));
+		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(nameToObjModels, positionDefinitions, objModelsForPartConditionAndRenderStage, objModelsForPartConditionAndRenderStageDoorsClosed, modelProperties.getModelYOffset(), lodParts));
+		LodModelCache.storeParts(this, lodParts);
 		testDoors(id);
 	}
 
 	@Override
 	public void setAngles2(EntityAbstractMapping entity, float limbAngle, float limbDistance, float animationProgress, float headYaw, float headPitch) {
+	}
+
+	@Nullable
+	private static List<Box> newLodParts() {
+		final DistantHorizonsCompat compat = DistantHorizonsCompat.instance;
+		return compat != null && compat.isRenderingEnabled() ? new ObjectArrayList<>() : null;
 	}
 
 	@Override
