@@ -32,4 +32,14 @@ MTR 设置中的 **Distant Horizons** 页面显示远景轨道和列车缓存的
 
 完整的 Forge 1.20.1 和网站构建流程（包括生成文件和 npm 构建）运行 `./build-forge.sh`。MTR 产物位于 `mtr/build/release/`。
 
+开发构建会复用当前平台的 meshoptimizer 原生库，缓存按源码哈希保存在 Gradle 用户目录的 `caches/mtr-meshoptimizer/` 下。
+
+正式发布使用 GitHub Actions 的 **MTR Forge release build** 工作流。它在 Windows、Linux、macOS 的 x86_64 和 ARM64 环境编译并验证原生库，再将六个平台的库打包进同一个 Forge JAR。构建完成后下载 `MTR-forge-universal` artifact。已有完整原生资源目录时，也可本地运行：
+
+```sh
+./build-forge.sh --release /path/to/native-resources
+```
+
+发布模式会检查所有原生库和许可证是否齐全，并验证最终 JAR。
+
 MTR 和模拟核心通过 Git subtree 导入。4.0.x 的修复从上游 MTR 的维护分支选择性同步。4.1 的功能从 `stonecutter` 按项回移。

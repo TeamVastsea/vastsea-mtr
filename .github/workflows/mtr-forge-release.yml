@@ -1,0 +1,109 @@
+name: MTR Forge release build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  natives:
+    name: Meshoptimizer ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+            java_arch: x64
+            library: libvastsea_meshoptimizer.so
+          - platform: linux-arm64
+            runner: ubuntu-22.04-arm
+            java_arch: arm64
+            library: libvastsea_meshoptimizer.so
+          - platform: macos-x86_64
+            runner: macos-15-intel
+            java_arch: x64
+            library: libvastsea_meshoptimizer.dylib
+          - platform: macos-arm64
+            runner: macos-15
+            java_arch: arm64
+            library: libvastsea_meshoptimizer.dylib
+          - platform: windows-x86_64
+            runner: windows-2022
+            java_arch: x64
+            cmake_arch: x64
+            library: vastsea_meshoptimizer.dll
+          - platform: windows-arm64
+            runner: windows-11-arm
+            java_arch: arm64
+            cmake_arch: ARM64
+            library: vastsea_meshoptimizer.dll
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+          architecture: ${{ matrix.java_arch }}
+      - name: Build and test native library
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          LIBRARY: ${{ matrix.library }}
+          CMAKE_ARCH: ${{ matrix.cmake_arch }}
+        run: |
+          set -euo pipefail
+          args=(-DCMAKE_BUILD_TYPE=Release)
+          case "$RUNNER_OS" in
+            Windows) args+=(-A "$CMAKE_ARCH" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
+            macOS) args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0) ;;
+            Linux) args+=("-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc") ;;
+          esac
+          cmake -S mtr/meshoptimizer-native -B native-build "${args[@]}"
+          cmake --build native-build --config Release --parallel
+          destination="$PWD/native-resources/natives/meshoptimizer/$PLATFORM"
+          cmake --install native-build --config Release --prefix "$destination"
+          java -Xcheck:jni mtr/meshoptimizer-native/test/org/mtr/mod/render/MeshOptimizer.java "$destination/$LIBRARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshoptimizer-${{ matrix.platform }}
+          path: native-resources/
+          if-no-files-found: error
+
+  jar:
+    name: Build universal Forge JAR
+    needs: natives
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: meshoptimizer-*
+          merge-multiple: true
+          path: native-resources
+      - name: Build Forge release
+        run: ./build-forge.sh --release native-resources
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MTR-forge-universal
+          path: mtr/build/release/MTR-forge-*.jar
+          if-no-files-found: error
