@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, EventEmitter, inject, Output} from "@angular/core";
 import {Arrival, StationService} from "../../service/station.service";
 import {FormatNamePipe} from "../../pipe/formatNamePipe";
@@ -22,6 +23,7 @@ import {SplitNamePipe} from "../../pipe/splitNamePipe";
 @Component({
 	selector: "app-station-panel",
 	imports: [
+		TranslocoPipe,
 		ButtonModule,
 		TooltipModule,
 		TabsModule,

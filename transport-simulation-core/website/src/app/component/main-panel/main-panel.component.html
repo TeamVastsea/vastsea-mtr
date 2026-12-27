@@ -1,14 +1,14 @@
 <div class="column gap wrapper" [formGroup]="formGroup">
 	<div class="column gap-small padding-sides">
-		<app-search label="Search for anything..." [parentFormGroup]="formGroup" childFormControlName="search" [includeRoutes]="true" (stationClicked)="clickStation($event)" (routeClicked)="clickRoute($event)" (clientClicked)="clickClient($event)"/>
+		<app-search [label]="'search_for_anything' | transloco" [parentFormGroup]="formGroup" childFormControlName="search" [includeRoutes]="true" (stationClicked)="clickStation($event)" (routeClicked)="clickRoute($event)" (clientClicked)="clickClient($event)"/>
 		<p-float-label variant="in">
 			<p-select inputId="dropdown" formControlName="dimension" [options]="getDimensions()" (onChange)="setDimension()" [fluid]="true"/>
-			<label for="dropdown">Dimension</label>
+			<label for="dropdown">{{ 'dimension' | transloco }}</label>
 		</p-float-label>
 		<button pButton class="icon-button" severity="secondary" (click)="directionsOpened.emit()" [fluid]="true">
 			<div class="row gap-small">
 				<div class="material-icons">directions</div>
-				<div>Find Directions</div>
+				<div>{{ 'find_directions' | transloco }}</div>
 			</div>
 		</button>
 	</div>
@@ -18,7 +18,7 @@
 				@for (routeType of routeTypes; track $index) {
 					<div class="row gap center">
 						<div class="material-icons">{{ routeType[1].icon }}</div>
-						<div class="shrink spacing">{{ routeType[1].text }}</div>
+						<div class="shrink spacing">{{ routeType[1].text | transloco }}</div>
 						<app-visibility-toggle [routeType]="routeType[0]"/>
 					</div>
 				}
@@ -27,17 +27,17 @@
 				<p-divider/>
 				<div class="row gap center">
 					<div class="material-icons">polyline</div>
-					<div class="shrink spacing">Interchange Style</div>
+					<div class="shrink spacing">{{ 'interchange_style' | transloco }}</div>
 					<app-interchange-style-toggle/>
 				</div>
 			}
 			<p-divider/>
 			<p-accordion [multiple]="true">
 				<p-accordion-panel>
-					<p-accordion-header>Players ({{ getAllClients().length }})</p-accordion-header>
+					<p-accordion-header>{{ 'players' | transloco }} ({{ getAllClients().length }})</p-accordion-header>
 					<p-accordion-content>
 						@if (getAllClients().length === 0) {
-							<div>There are no players online.</div>
+							<div>{{ 'there_are_no_players_online' | transloco }}</div>
 						} @else {
 							<div class="column gap-small">
 								@for (client of getAllClients(); track $index) {
@@ -52,7 +52,11 @@
 		<div class="spacing"></div>
 		<div class="row gap-small center padding-sides padding-top-bottom">
 			<p-toggle-switch inputId="themeToggle" formControlName="themeToggle" (onChange)="changeTheme($event.checked)"/>
-			<label for="themeToggle">Dark Theme</label>
+			<label for="themeToggle">{{ 'dark_theme' | transloco }}</label>
 		</div>
+		<p-float-label variant="in" class="padding-sides">
+			<p-select inputId="language" formControlName="language" [options]="languageOptions" optionLabel="label" optionValue="value" (onChange)="changeLanguage($event.value)" [fluid]="true"/>
+			<label for="language">{{ 'language' | transloco }}</label>
+		</p-float-label>
 	</div>
 </div>

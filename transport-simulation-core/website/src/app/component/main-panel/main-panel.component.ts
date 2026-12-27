@@ -1,3 +1,5 @@
+import {setCookie} from "../../data/utilities";
+import {TranslocoPipe, TranslocoService} from "@jsverse/transloco";
 import {Component, EventEmitter, inject, Output} from "@angular/core";
 import {MapDataService} from "../../service/map-data.service";
 import {ROUTE_TYPES, RouteType} from "../../data/routeType";
@@ -21,6 +23,7 @@ import {DataListEntryComponent} from "../data-list-entry/data-list-entry.compone
 @Component({
 	selector: "app-main-panel",
 	imports: [
+		TranslocoPipe,
 		FloatLabelModule,
 		SelectModule,
 		SelectButtonModule,
@@ -45,6 +48,8 @@ export class MainPanelComponent {
 	private readonly dimensionService = inject(DimensionService);
 	private readonly clientsService = inject(ClientsService);
 	private readonly themeService = inject(ThemeService);
+	private readonly translocoService = inject(TranslocoService);
+	protected readonly languageOptions = [{label: "English", value: "en"}, {label: "繁體中文", value: "zh"}];
 
 	@Output() stationClicked = new EventEmitter<string>();
 	@Output() routeClicked = new EventEmitter<string>();
@@ -56,6 +61,7 @@ export class MainPanelComponent {
 		dimension: new FormControl(""),
 		dimension1: new FormControl<"HIDDEN" | "SOLID" | "HOLLOW" | "DASHED">("HIDDEN"),
 		themeToggle: new FormControl(this.themeService.isDarkTheme()),
+		language: new FormControl(this.translocoService.getActiveLang()),
 	});
 	protected readonly routeTypes: [string, RouteType][] = [];
 
@@ -109,5 +115,11 @@ export class MainPanelComponent {
 
 	changeTheme(isDarkTheme: boolean) {
 		this.themeService.setTheme(isDarkTheme);
+	}
+	changeLanguage(language: string) {
+		if (language === "en" || language === "zh") {
+			setCookie("language", language);
+			this.translocoService.setActiveLang(language);
+		}
 	}
 }

@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, EventEmitter, inject, Input, Output} from "@angular/core";
 import {FormGroup, FormsModule, ReactiveFormsModule} from "@angular/forms";
 import {MapDataService} from "../../service/map-data.service";
@@ -20,6 +21,7 @@ const maxResults = 50;
 @Component({
 	selector: "app-search",
 	imports: [
+		TranslocoPipe,
 		FloatLabelModule,
 		InputTextModule,
 		AutoCompleteModule,

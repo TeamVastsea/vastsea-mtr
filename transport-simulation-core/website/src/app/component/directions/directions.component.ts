@@ -1,3 +1,4 @@
+import {TranslocoPipe, TranslocoService} from "@jsverse/transloco";
 import {Component, inject} from "@angular/core";
 import {SearchComponent} from "../search/search.component";
 import {DirectionsService} from "../../service/directions.service";
@@ -29,6 +30,7 @@ import {ClientsService} from "../../service/clients.service";
 @Component({
 	selector: "app-directions",
 	imports: [
+		TranslocoPipe,
 		FloatLabelModule,
 		InputNumberModule,
 		ProgressSpinnerModule,
@@ -50,6 +52,7 @@ import {ClientsService} from "../../service/clients.service";
 	styleUrl: "./directions.component.css",
 })
 export class DirectionsComponent {
+	private readonly transloco = inject(TranslocoService);
 	private readonly directionsService = inject(DirectionsService);
 	private readonly mapDataService = inject(MapDataService);
 	private readonly clientsService = inject(ClientsService);
@@ -179,11 +182,11 @@ export class DirectionsComponent {
 	}
 
 	getStationName(station?: Station) {
-		return station ? this.formatNamePipe.transform(station.name) : "(Untitled)";
+		return station ? this.formatNamePipe.transform(station.name) : this.transloco.translate("(Untitled)");
 	}
 
 	getPlatformName(platformName?: string) {
-		return platformName ? `Platform ${this.formatNamePipe.transform(platformName)}` : "";
+		return platformName ? `${this.transloco.translate("platform")} ${this.formatNamePipe.transform(platformName)}` : "";
 	}
 
 	getRouteName(route: Route) {

@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, inject} from "@angular/core";
 import {MapDataService} from "../../service/map-data.service";
 import {setCookie} from "../../data/utilities";
@@ -8,6 +9,7 @@ import {FormsModule} from "@angular/forms";
 @Component({
 	selector: "app-interchange-style-toggle",
 	imports: [
+		TranslocoPipe,
 		SelectButtonModule,
 		TooltipModule,
 		FormsModule,
