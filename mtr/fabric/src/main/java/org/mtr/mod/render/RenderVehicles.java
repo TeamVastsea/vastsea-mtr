@@ -2,6 +2,7 @@ package org.mtr.mod.render;
 
 import com.logisticscraft.occlusionculling.OcclusionCullingInstance;
 import com.logisticscraft.occlusionculling.util.Vec3d;
+import org.mtr.core.data.TransportMode;
 import org.mtr.core.data.VehicleCar;
 import org.mtr.core.tool.Utilities;
 import org.mtr.core.tool.Vector;
@@ -44,6 +45,10 @@ public class RenderVehicles implements IGui {
 		final ObjectArrayList<Function<OcclusionCullingInstance, Runnable>> cullingTasks = new ObjectArrayList<>();
 		final Vector3d cameraPosition = minecraftClient.getGameRendererMapped().getCamera().getPos();
 		final Vec3d camera = new Vec3d(cameraPosition.getXMapped(), cameraPosition.getYMapped(), cameraPosition.getZMapped());
+		final DistantHorizonsCompat distantHorizons = OptimizedRenderer.renderingShadows() ? null : DistantHorizonsCompat.instance;
+		if (distantHorizons != null) {
+			distantHorizons.beginVehicleFrame(cameraPosition);
+		}
 
 		// When riding a moving vehicle, the client movement is always out of sync with the vehicle rendering. This produces annoying shaking effects.
 		// Offsets are used to render the vehicle with respect to the player position rather than the absolute world position, eliminating shaking.
@@ -90,6 +95,10 @@ public class RenderVehicles implements IGui {
 
 			// Iterate all cars of a vehicle
 			iterateWithIndex(vehiclePropertiesList, (carNumber, vehicleCarDetails) -> {
+				if (distantHorizons != null && vehicle.getTransportMode() == TransportMode.TRAIN && ridingCarNumber < 0 &&
+						distantHorizons.updateTrainCar(vehicle.getId(), carNumber, vehiclePropertiesList.size(), vehicleCarDetails.left(), vehicleCarDetails.right().right())) {
+					return;
+				}
 				cullingTasks.add(occlusionCullingInstance -> {
 					final double longestDimension = vehicle.persistentVehicleData.longestDimensions[carNumber];
 					final boolean shouldRender = occlusionCullingInstance.isAABBVisible(new Vec3d(

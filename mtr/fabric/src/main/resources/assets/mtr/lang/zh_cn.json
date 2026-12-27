@@ -1,0 +1,7 @@
+{
+	"options.mtr.distant_horizons": "Distant Horizons",
+	"options.mtr.distant_horizons_render": "渲染远景轨道和列车",
+	"options.mtr.distant_horizons_cache_memory": "内存占用（估算）  %s",
+	"options.mtr.distant_horizons_cache_disk": "磁盘占用  %s",
+	"options.mtr.distant_horizons_clear_cache": "清除 MTR 远景缓存"
+}

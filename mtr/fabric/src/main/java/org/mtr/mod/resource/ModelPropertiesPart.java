@@ -22,7 +22,9 @@ import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.StoredMatrixTransformations;
 
 import javax.annotation.Nullable;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -119,7 +121,9 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 			ObjectArraySet<Box> floors,
 			ObjectArraySet<Box> doorways,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, OptimizedModelWrapper.MaterialGroupWrapper>> materialGroupsForPartConditionAndRenderStage,
-			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, OptimizedModelWrapper.MaterialGroupWrapper>> materialGroupsForPartConditionAndRenderStageDoorsClosed
+			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, OptimizedModelWrapper.MaterialGroupWrapper>> materialGroupsForPartConditionAndRenderStageDoorsClosed,
+			Map<String, List<Box>> nameToLodBounds,
+			@Nullable List<Box> lodParts
 	) {
 		final ObjectArrayList<ModelPartExtension> modelParts = new ObjectArrayList<>();
 		final MutableBox mutableBox = new MutableBox();
@@ -156,6 +160,10 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 						}
 						addCube(texture, modelParts, materialGroupsForPartConditionAndRenderStageDoorsClosed, x, y, z, flipped);
 						partDetailsList.add(new PartDetails(modelParts, optimizedModelDoor, addBox(mutableBox.get(), x, y, z, flipped), x, y, z, flipped));
+						if (lodParts != null && contributesToLod()) {
+							names.forEach(name -> nameToLodBounds.getOrDefault(name, Collections.emptyList()).forEach(
+									box -> lodParts.add(addLodPart(box, x, y, z, flipped, false))));
+						}
 					});
 					break;
 				case DISPLAY:
@@ -176,7 +184,8 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 			PositionDefinitions positionDefinitionsObject,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStage,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStageDoorsClosed,
-			double modelYOffset
+			double modelYOffset,
+			@Nullable List<Box> lodParts
 	) {
 		final ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper> objModels = new ObjectArrayList<>();
 		final MutableBox mutableBox = new MutableBox();
@@ -200,6 +209,9 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 					}
 					addObjModelPosition(objModels, objModelsForPartConditionAndRenderStageDoorsClosed, x, y, z, flipped, modelYOffset);
 					partDetailsList.add(new PartDetails(new ObjectArrayList<>(), optimizedModelDoor.get(), addBox(mutableBox.get(), x, y, z, flipped), x, y, z, flipped));
+					if (lodParts != null && contributesToLod()) {
+						mutableBox.getAll().forEach(box -> lodParts.add(addLodPart(box, x, y - modelYOffset * 16, z, flipped, true)));
+					}
 				});
 			}
 		}));
@@ -642,6 +654,22 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 		}
 
 		return new ObjectIntImmutablePair<>(QueuedRenderLayer.EXTERIOR, light);
+	}
+
+	private boolean contributesToLod() {
+		return renderStage == RenderStage.EXTERIOR && condition != PartCondition.DOORS_OPENED;
+	}
+
+	// Part bounds negate the model axes. This converts them to the local coordinates used by the vehicle pose.
+	private Box addLodPart(Box box, double x, double y, double z, boolean flipped, boolean rotatePlacement) {
+		final double offsetX = (x + doorAnimationType.getDoorAnimationX(doorXMultiplier, flipped, 0)) / 16;
+		final double offsetZ = (z + doorAnimationType.getDoorAnimationZ(doorZMultiplier, flipped, 0, false)) / 16;
+		final double direction = flipped ? -1 : 1;
+		final double placementDirection = rotatePlacement ? direction : 1;
+		return new Box(
+				direction * box.getMinXMapped() - placementDirection * offsetX, box.getMinYMapped() - y / 16, -direction * box.getMinZMapped() + placementDirection * offsetZ,
+				direction * box.getMaxXMapped() - placementDirection * offsetX, box.getMaxYMapped() - y / 16, -direction * box.getMaxZMapped() + placementDirection * offsetZ
+		);
 	}
 
 	private static Box addBox(Box box, double x, double y, double z, boolean flipped) {

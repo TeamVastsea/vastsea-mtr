@@ -7,6 +7,9 @@ import org.mtr.mapping.holder.Vector3d;
 import org.mtr.mapping.mapper.ModelPartExtension;
 import org.mtr.mod.generated.resource.BlockbenchElementSchema;
 
+import javax.annotation.Nullable;
+import java.util.List;
+
 public final class BlockbenchElement extends BlockbenchElementSchema {
 
 	public BlockbenchElement(ReaderBase readerBase) {
@@ -19,6 +22,10 @@ public final class BlockbenchElement extends BlockbenchElementSchema {
 	}
 
 	public Box setModelPart(ModelPartExtension parentModelPart, GroupTransformations groupTransformations, ModelDisplayPart modelDisplayPart, float modelYOffset) {
+		return setModelPart(parentModelPart, groupTransformations, modelDisplayPart, modelYOffset, null);
+	}
+
+	public Box setModelPart(ModelPartExtension parentModelPart, GroupTransformations groupTransformations, ModelDisplayPart modelDisplayPart, float modelYOffset, @Nullable List<Box> lodBounds) {
 		// Add model Y offset when creating the model parts
 		final float originX = -Utilities.getElement(origin, 0, 0D).floatValue();
 		final float originY = -Utilities.getElement(origin, 1, 0D).floatValue() - modelYOffset * 16;
@@ -39,6 +46,9 @@ public final class BlockbenchElement extends BlockbenchElementSchema {
 		final int sizeZ = (int) Math.round(Utilities.getElement(to, 2, 0D) - Utilities.getElement(from, 2, 0D));
 
 		modelPart.addCuboid(x, y, z, sizeX, sizeY, sizeZ, (float) inflate, !shade || mirror_uv);
+		if (lodBounds != null) {
+			lodBounds.add(newGroupTransformations.getLodBounds(x, y, z, sizeX, sizeY, sizeZ, inflate, modelYOffset));
+		}
 
 		newGroupTransformations.create(modelDisplayPart.storedMatrixTransformations, modelYOffset);
 		modelDisplayPart.storedMatrixTransformations.add(graphicsHolder -> graphicsHolder.translate(x / 16, y / 16, z / 16));

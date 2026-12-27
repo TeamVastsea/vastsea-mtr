@@ -54,3 +54,4 @@ mtr_custom_resources.json
 **/font/mtr.json
 **/lang/*.json
 !en_us.json
+!/fabric/src/main/resources/assets/mtr/lang/zh_cn.json

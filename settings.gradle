@@ -1,0 +1,4 @@
+rootProject.name = 'vastsea-mtr'
+
+includeBuild('transport-simulation-core')
+includeBuild('mtr')

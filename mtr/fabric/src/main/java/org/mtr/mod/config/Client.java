@@ -4,6 +4,7 @@ import org.mtr.core.serializer.ReaderBase;
 import org.mtr.core.tool.Utilities;
 import org.mtr.mod.Keys;
 import org.mtr.mod.generated.config.ClientSchema;
+import org.mtr.mod.render.DistantHorizonsCompat;
 
 public final class Client extends ClientSchema {
 
@@ -49,6 +50,17 @@ public final class Client extends ClientSchema {
 
 	public boolean getEnableGpuObjVehicleInstancing() {
 		return enableGpuObjVehicleInstancing;
+	}
+
+	public boolean getEnableDistantHorizonsRendering() {
+		return enableDistantHorizonsRendering;
+	}
+
+	public void setEnableDistantHorizonsRendering(boolean enabled) {
+		enableDistantHorizonsRendering = enabled;
+		if (!enabled && DistantHorizonsCompat.instance != null) {
+			DistantHorizonsCompat.instance.clearCache();
+		}
 	}
 
 	public boolean getUseMTRFont() {
