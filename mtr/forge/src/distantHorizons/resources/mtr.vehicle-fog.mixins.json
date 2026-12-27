@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "org.mtr.compat.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"refmap": "mtr.refmap.json",
+	"client": ["VehicleBufferSourceMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

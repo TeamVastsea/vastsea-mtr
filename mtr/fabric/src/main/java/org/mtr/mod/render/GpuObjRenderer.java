@@ -129,7 +129,9 @@ public final class GpuObjRenderer implements IGui {
 
 	public void queueVehicle(VertexArray vertexArray, ObjBatchKey batchKey, Matrix4f drawMatrix, int light, Consumer<GraphicsHolder> fallback) {
 		final MaterialProperties material = vertexArray.materialProperties;
-		final BatchEntry batch = getBatch(batchKey, material);
+		final boolean disableDistanceFog = VehicleRenderContext.isDistanceFogDisabled();
+		final ObjBatchKey effectiveBatchKey = disableDistanceFog ? new ObjBatchKey(batchKey.renderStage, material, true) : batchKey;
+		final BatchEntry batch = getBatch(effectiveBatchKey, material);
 		final boolean newBatch = batch.activeMeshes.isEmpty();
 		final MeshEntry mesh = batch.meshes.computeIfAbsent(vertexArray, key -> new MeshEntry(vertexArray));
 		final boolean newMesh = mesh.instanceCount == 0;
@@ -142,7 +144,7 @@ public final class GpuObjRenderer implements IGui {
 		scratchMatrixBuffer.clear();
 		drawMatrix.writeTo(scratchMatrixBuffer);
 		mesh.addInstance(scratchInstanceData);
-		mesh.fallbacks.add(fallback);
+		mesh.fallbacks.add(graphicsHolder -> VehicleRenderContext.run(disableDistanceFog, () -> fallback.accept(graphicsHolder)));
 		GpuObjDebugStats.recordInstanceQueued(GpuObjDebugStats.Source.VEHICLE, newBatch, newMesh);
 	}
 
@@ -166,7 +168,7 @@ public final class GpuObjRenderer implements IGui {
 	}
 
 	private BatchEntry getBatch(ObjBatchKey batchKey, MaterialProperties materialProperties) {
-		final BatchEntry batch = batches.computeIfAbsent(batchKey, key -> new BatchEntry(materialProperties));
+		final BatchEntry batch = batches.computeIfAbsent(batchKey, key -> new BatchEntry(materialProperties, batchKey.disableDistanceFog));
 		if (!batch.activeThisFrame) {
 			batch.activeThisFrame = true;
 			activeBatches.add(batch);
@@ -235,7 +237,7 @@ public final class GpuObjRenderer implements IGui {
 						final BatchEntry batchEntry = batchEntries.get(i);
 						final boolean diagnosticBatch = batchEntry.hasDiagnosticSample(GpuObjDebugStats.Source.VEHICLE);
 						final GpuObjGlStateGuard.State beforeState = diagnosticBatch ? GpuObjGlStateGuard.captureState() : null;
-						renderBatch(batchEntry, offset);
+						VehicleRenderContext.render(batchEntry.disableDistanceFog, () -> renderBatch(batchEntry, offset));
 						if (diagnosticBatch) {
 							GpuObjDebugStats.recordVehicleBatchGlState(beforeState, GpuObjGlStateGuard.captureState());
 						}
@@ -413,12 +415,14 @@ public final class GpuObjRenderer implements IGui {
 	private static final class BatchEntry {
 
 		private final MaterialProperties materialProperties;
+		private final boolean disableDistanceFog;
 		private final Object2ObjectOpenHashMap<Object, MeshEntry> meshes = new Object2ObjectOpenHashMap<>();
 		private final ObjectArrayList<MeshEntry> activeMeshes = new ObjectArrayList<>();
 		private boolean activeThisFrame;
 
-		private BatchEntry(MaterialProperties materialProperties) {
+		private BatchEntry(MaterialProperties materialProperties, boolean disableDistanceFog) {
 			this.materialProperties = materialProperties;
+			this.disableDistanceFog = disableDistanceFog;
 		}
 
 		private void clear() {

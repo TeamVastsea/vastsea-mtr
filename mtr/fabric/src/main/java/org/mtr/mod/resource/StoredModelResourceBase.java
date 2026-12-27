@@ -32,7 +32,7 @@ public interface StoredModelResourceBase {
 					textureId,
 					new ModelProperties(modelYOffset),
 					new PositionDefinitions(),
-					""
+					"", null
 			);
 			tempDynamicVehicleModel.writeFloorsAndDoorways(new ObjectArrayList<>(), new ObjectArrayList<>(), new Object2ObjectOpenHashMap<>(), materialGroups, new Object2ObjectOpenHashMap<>(), new Object2ObjectOpenHashMap<>());
 			models = new ObjectObjectImmutablePair<>(OptimizedModelWrapper.fromMaterialGroups(materialGroups.get(PartCondition.NORMAL)), tempDynamicVehicleModel);
@@ -46,7 +46,7 @@ public interface StoredModelResourceBase {
 						textureId,
 						new ModelProperties(modelYOffset),
 						new PositionDefinitions(),
-						""
+						"", null
 				);
 				dynamicVehicleModel.writeFloorsAndDoorways(new ObjectArrayList<>(), new ObjectArrayList<>(), new Object2ObjectOpenHashMap<>(), new Object2ObjectOpenHashMap<>(), new Object2ObjectOpenHashMap<>(), objModels);
 				models = new ObjectObjectImmutablePair<>(OptimizedModelWrapper.fromObjModels(objModels.get(PartCondition.NORMAL)), dynamicVehicleModel);

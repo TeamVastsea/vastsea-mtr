@@ -80,11 +80,11 @@ public final class RailResource extends RailResourceSchema implements StoredMode
 			if (loaded == null) {
 				return null;
 			}
-			final ObjectArrayList<Box> parts = new ObjectArrayList<>();
+			final ObjectArrayList<LodModel.Part> parts = new ObjectArrayList<>();
 			if (loaded.right() != null) {
 				LodModelCache.collectParts(loaded.right(), parts);
 			}
-			lodModel = new LodModel(parts);
+			lodModel = new LodModel(parts, false);
 			LodModelCache.putRail(this, lodModel);
 		}
 		return lodModel;

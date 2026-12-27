@@ -40,6 +40,13 @@ tasks.named("runServer") { dependsOn unpackDevLibraries }
 
 if (minecraftVersion == "1.20.1") {
 	sourceSets.main.java.srcDir "src/distantHorizons/java"
+	sourceSets.main.java.srcDir "src/mapCompat/java"
+	sourceSets.main.resources.srcDir "src/distantHorizons/resources"
+	["jar", "shadowJar"].each { taskName ->
+		tasks.named(taskName) {
+			manifest.attributes "MixinConfigs": "mtr.mixins.json,mtr.vehicle-fog.mixins.json"
+		}
+	}
 }
 
 if (minecraftVersion == "1.20.1") {
@@ -163,6 +170,9 @@ dependencies {
 mixin {
 	add sourceSets.main, "mtr.refmap.json"
 	config "mtr.mixins.json"
+	if (minecraftVersion == "1.20.1") {
+		config "mtr.vehicle-fog.mixins.json"
+	}
 }
 
 java {

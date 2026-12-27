@@ -1,5 +1,9 @@
 package org.mtr.mod.resource;
 
+import org.mtr.mod.render.LodModel;
+import org.mtr.mod.render.LodMeshCapture;
+import org.mtr.mod.render.LodTextureSampler;
+
 import org.mtr.core.data.Data;
 import org.mtr.core.data.Vehicle;
 import org.mtr.core.serializer.ReaderBase;
@@ -122,8 +126,9 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 			ObjectArraySet<Box> doorways,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, OptimizedModelWrapper.MaterialGroupWrapper>> materialGroupsForPartConditionAndRenderStage,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, OptimizedModelWrapper.MaterialGroupWrapper>> materialGroupsForPartConditionAndRenderStageDoorsClosed,
-			Map<String, List<Box>> nameToLodBounds,
-			@Nullable List<Box> lodParts
+			Map<String, List<LodModel.Part>> nameToLodBounds,
+			@Nullable List<LodModel.Part> lodParts,
+			@Nullable LodMeshCapture meshCapture
 	) {
 		final ObjectArrayList<ModelPartExtension> modelParts = new ObjectArrayList<>();
 		final MutableBox mutableBox = new MutableBox();
@@ -159,10 +164,14 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 							addCube(texture, modelParts, materialGroupsForPartConditionAndRenderStage, x, y, z, flipped);
 						}
 						addCube(texture, modelParts, materialGroupsForPartConditionAndRenderStageDoorsClosed, x, y, z, flipped);
+						if (meshCapture != null && (condition == PartCondition.NORMAL || condition == PartCondition.DOORS_CLOSED)) {
+							meshCapture.addCube(texture, renderStage, modelParts, (x + doorAnimationType.getDoorAnimationX(doorXMultiplier, flipped, 0)) / 16, y / 16,
+									(z + doorAnimationType.getDoorAnimationZ(doorZMultiplier, flipped, 0, false)) / 16, flipped, MAX_LIGHT_INTERIOR);
+						}
 						partDetailsList.add(new PartDetails(modelParts, optimizedModelDoor, addBox(mutableBox.get(), x, y, z, flipped), x, y, z, flipped));
 						if (lodParts != null && contributesToLod()) {
 							names.forEach(name -> nameToLodBounds.getOrDefault(name, Collections.emptyList()).forEach(
-									box -> lodParts.add(addLodPart(box, x, y, z, flipped, false))));
+									part -> lodParts.add(part.withBounds(addLodPart(part.bounds(), x, y, z, flipped, false), flipped, !flipped))));
 						}
 					});
 					break;
@@ -185,7 +194,9 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStage,
 			Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStageDoorsClosed,
 			double modelYOffset,
-			@Nullable List<Box> lodParts
+			@Nullable List<LodModel.Part> lodParts,
+			@Nullable LodTextureSampler sampler,
+			@Nullable LodMeshCapture meshCapture
 	) {
 		final ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper> objModels = new ObjectArrayList<>();
 		final MutableBox mutableBox = new MutableBox();
@@ -208,9 +219,22 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 						addObjModelPosition(objModels, objModelsForPartConditionAndRenderStage, x, y, z, flipped, modelYOffset);
 					}
 					addObjModelPosition(objModels, objModelsForPartConditionAndRenderStageDoorsClosed, x, y, z, flipped, modelYOffset);
+					if (meshCapture != null && (condition == PartCondition.NORMAL || condition == PartCondition.DOORS_CLOSED)) {
+						objModels.forEach(objModel -> meshCapture.addObj(objModel.objModel, renderStage,
+								(x + doorAnimationType.getDoorAnimationX(doorXMultiplier, flipped, 0)) / 16, y / 16 - modelYOffset,
+								(z + doorAnimationType.getDoorAnimationZ(doorZMultiplier, flipped, 0, false)) / 16, flipped));
+					}
 					partDetailsList.add(new PartDetails(new ObjectArrayList<>(), optimizedModelDoor.get(), addBox(mutableBox.get(), x, y, z, flipped), x, y, z, flipped));
 					if (lodParts != null && contributesToLod()) {
-						mutableBox.getAll().forEach(box -> lodParts.add(addLodPart(box, x, y - modelYOffset * 16, z, flipped, true)));
+						if (sampler == null) {
+							mutableBox.getAll().forEach(box -> lodParts.add(new LodModel.Part(addLodPart(box, x, y - modelYOffset * 16, z, flipped, true), -1)));
+						}
+						names.forEach(name -> {
+							final OptimizedModel.ObjModel obj = nameToObjModels.get(name);
+							if (obj != null && sampler != null) {
+								sampler.objParts(obj).forEach(part -> lodParts.add(part.withBounds(addLodPart(part.bounds(), x, y - modelYOffset * 16, z, flipped, true), flipped, !flipped)));
+							}
+						});
 					}
 				});
 			}

@@ -13,13 +13,19 @@ public final class ObjBatchKey {
 	public final RenderStage renderStage;
 	public final OptimizedModel.ShaderType shaderType;
 	public final boolean translucent;
+	public final boolean disableDistanceFog;
 	private final MaterialProperties materialProperties;
 
 	public ObjBatchKey(RenderStage renderStage, MaterialProperties materialProperties) {
+		this(renderStage, materialProperties, false);
+	}
+
+	public ObjBatchKey(RenderStage renderStage, MaterialProperties materialProperties, boolean disableDistanceFog) {
 		this.texture = materialProperties.getTexture();
 		this.renderStage = renderStage;
 		this.shaderType = materialProperties.shaderType;
 		this.translucent = materialProperties.translucent;
+		this.disableDistanceFog = disableDistanceFog;
 		this.materialProperties = materialProperties;
 	}
 
@@ -32,11 +38,11 @@ public final class ObjBatchKey {
 			return false;
 		}
 		final ObjBatchKey that = (ObjBatchKey) object;
-		return renderStage == that.renderStage && Objects.equals(materialProperties, that.materialProperties);
+		return renderStage == that.renderStage && disableDistanceFog == that.disableDistanceFog && Objects.equals(materialProperties, that.materialProperties);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(renderStage, materialProperties);
+		return Objects.hash(renderStage, materialProperties, disableDistanceFog);
 	}
 }
