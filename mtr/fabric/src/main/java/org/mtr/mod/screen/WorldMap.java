@@ -6,7 +6,17 @@ import org.mtr.mapping.holder.*;
 import org.mtr.mapping.mapper.MinecraftClientHelper;
 import org.mtr.mod.Init;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Represents a World Map that is drawn as the background in the WidgetMap.
@@ -14,6 +24,11 @@ import java.util.function.Consumer;
 public class WorldMap {
 
 	private final Object2ObjectOpenHashMap<IntIntImmutablePair, MapImage> mapImages = new Object2ObjectOpenHashMap<>();
+	private final DashboardMapCompat externalMap = DashboardMapCompat.factory.get();
+	private final Map<IntIntImmutablePair, Path> cachedTiles = new HashMap<>();
+	private Path cacheDirectory;
+	private boolean cacheInitialized;
+	public static Supplier<String> cacheWorldIdentity = () -> null;
 	private MapOverlayMode mapOverlayMode;
 	private double updateMapTimer;
 
@@ -27,13 +42,20 @@ public class WorldMap {
 	}
 
 	public void tick(World world, ClientPlayerEntity player, float delta) {
+		if (externalMap != null) return;
+		if (!cacheInitialized) {
+			initializeCache(world);
+		}
+		if (player == null) {
+			return;
+		}
 		if (updateMapTimer == -1 || updateMapTimer >= UPDATE_FREQUENCY) {
 			updateMapTimer = 0;
 			updateMap(World.cast(world), player);
 		}
 
 		for (final MapImage mapImage : new Object2ObjectOpenHashMap<>(mapImages).values()) {
-			if (!world.getChunkManager().isChunkLoaded(mapImage.chunkX, mapImage.chunkZ)) {
+			if (mapOverlayMode != MapOverlayMode.TOP_VIEW && !world.getChunkManager().isChunkLoaded(mapImage.chunkX, mapImage.chunkZ)) {
 				mapImage.dispose();
 				mapImages.remove(new IntIntImmutablePair(mapImage.chunkX, mapImage.chunkZ));
 			}
@@ -42,15 +64,95 @@ public class WorldMap {
 		updateMapTimer += delta;
 	}
 
-	public void forEachTile(Consumer<MapImage> callback) {
+	public void forEachTile(World world, int minX, int minZ, int maxX, int maxZ, Consumer<DashboardMapCompat.Tile> callback) {
+		if (externalMap != null) {
+			externalMap.forEachTile(minX, minZ, maxX, maxZ, mapOverlayMode, callback);
+			return;
+		}
+		for (final MapImage tile : new Object2ObjectOpenHashMap<>(mapImages).values()) {
+			if (!world.getChunkManager().isChunkLoaded(tile.chunkX, tile.chunkZ) && !isVisible(tile.chunkX, tile.chunkZ, minX, minZ, maxX, maxZ)) {
+				tile.dispose();
+				mapImages.remove(new IntIntImmutablePair(tile.chunkX, tile.chunkZ));
+			}
+		}
+		if (mapOverlayMode == MapOverlayMode.TOP_VIEW) {
+			cachedTiles.forEach((position, path) -> {
+				if (!mapImages.containsKey(position) && isVisible(position.leftInt(), position.rightInt(), minX, minZ, maxX, maxZ)) {
+					try (final InputStream input = Files.newInputStream(path)) {
+						final NativeImage image = NativeImage.read(input);
+						if (image.getWidth() != CHUNK_SIZE || image.getHeight() != CHUNK_SIZE) {
+							image.close();
+							return;
+						}
+						final MapImage tile = new MapImage(position.leftInt(), position.rightInt(), new NativeImageBackedTexture(image));
+						tile.texture.upload();
+						mapImages.put(position, tile);
+					} catch (IOException exception) {
+						Init.LOGGER.debug("Could not read dashboard map tile", exception);
+					}
+				}
+			});
+		}
 		mapImages.values().forEach(mapImage -> {
-			if (!mapImage.disposed) {
-				callback.accept(mapImage);
+			if (!mapImage.disposed && isVisible(mapImage.chunkX, mapImage.chunkZ, minX, minZ, maxX, maxZ)) {
+				callback.accept(new DashboardMapCompat.Tile(mapImage.textureId, mapImage.chunkX * CHUNK_SIZE, mapImage.chunkZ * CHUNK_SIZE, CHUNK_SIZE));
 			}
 		});
 	}
 
+	private static boolean isVisible(int chunkX, int chunkZ, int minX, int minZ, int maxX, int maxZ) {
+		return chunkX >= Math.floorDiv(minX, CHUNK_SIZE) && chunkX <= Math.floorDiv(maxX, CHUNK_SIZE)
+				&& chunkZ >= Math.floorDiv(minZ, CHUNK_SIZE) && chunkZ <= Math.floorDiv(maxZ, CHUNK_SIZE);
+	}
+
+	private void initializeCache(World world) {
+		cacheInitialized = true;
+		final String identity = cacheWorldIdentity.get();
+		if (identity == null) {
+			return;
+		}
+		final String directoryName = java.util.UUID.nameUUIDFromBytes((identity + "\n" + Init.getWorldId(world)).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+		cacheDirectory = MinecraftClient.getInstance().getRunDirectoryMapped().toPath().resolve("config/mtr-dashboard-map").resolve(directoryName);
+		try {
+			Files.createDirectories(cacheDirectory);
+			try (final Stream<Path> paths = Files.list(cacheDirectory)) {
+				paths.forEach(path -> {
+					final String name = path.getFileName().toString();
+					if (name.matches("-?\\d+_-?\\d+\\.png")) {
+						final String[] coordinates = name.substring(0, name.length() - 4).split("_");
+						try {
+							cachedTiles.put(new IntIntImmutablePair(Integer.parseInt(coordinates[0]), Integer.parseInt(coordinates[1])), path);
+						} catch (NumberFormatException ignored) {
+						}
+					}
+				});
+			}
+		} catch (IOException exception) {
+			Init.LOGGER.warn("Could not initialize dashboard map cache", exception);
+			cacheDirectory = null;
+		}
+	}
+
+	private void saveTile(MapImage tile, int[] pixels) {
+		if (cacheDirectory == null || mapOverlayMode != MapOverlayMode.TOP_VIEW || Arrays.equals(tile.savedPixels, pixels)) {
+			return;
+		}
+		final Path path = cacheDirectory.resolve(tile.chunkX + "_" + tile.chunkZ + ".png");
+		final Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
+		try {
+			tile.texture.getImage().writeTo(temporary);
+			Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+			cachedTiles.put(new IntIntImmutablePair(tile.chunkX, tile.chunkZ), path);
+			tile.savedPixels = pixels;
+		} catch (IOException exception) {
+			Init.LOGGER.debug("Could not save dashboard map tile", exception);
+		}
+	}
+
 	public void updateMap(World world, ClientPlayerEntity player) {
+		if (externalMap != null || player == null) {
+			return;
+		}
 		final int radius = MinecraftClientHelper.getRenderDistance() + 1;
 		final ChunkManager chunkManager = world.getChunkManager();
 
@@ -76,6 +178,7 @@ public class WorldMap {
 					mapImages.put(chunkXZ, mapTexture);
 				}
 
+				final int[] pixels = new int[CHUNK_SIZE * CHUNK_SIZE];
 				// Loop each block in chunk
 				for (int k = 0; k < CHUNK_SIZE; k++) {
 					for (int l = 0; l < CHUNK_SIZE; l++) {
@@ -114,12 +217,17 @@ public class WorldMap {
 
 						final NativeImage nativeImage = mapTexture.texture.getImage();
 						if (nativeImage != null) {
-							nativeImage.setPixelColor(k, l, convertColorABGR(divideColorRGB(world.getBlockState(finalPos).getBlock().getDefaultMapColor().getColorMapped(), mapOverlayMode == MapOverlayMode.TOP_VIEW ? 1.5 : 1 + ((15 - lightLevel) / LIGHT_DIM_FACTOR))));
+							final int northY = mapOverlayMode == MapOverlayMode.TOP_VIEW && world.getChunkManager().isChunkLoaded(chunkX, Math.floorDiv(blockZ - 1, CHUNK_SIZE)) ? world.getTopY(HeightMapType.getMotionBlockingMapped(), blockX, blockZ - 1) - 1 : topY;
+							final double shade = topY > northY ? 1.2 : topY < northY ? 1.7 : 1.4;
+							final int color = convertColorABGR(divideColorRGB(world.getBlockState(finalPos).getBlock().getDefaultMapColor().getColorMapped(), mapOverlayMode == MapOverlayMode.TOP_VIEW ? shade : 1 + ((15 - lightLevel) / LIGHT_DIM_FACTOR)));
+							pixels[l * CHUNK_SIZE + k] = color;
+							nativeImage.setPixelColor(k, l, color);
 						}
 					}
 				}
 
 				mapTexture.texture.upload();
+				saveTile(mapTexture, pixels);
 			}
 		}
 	}
@@ -140,7 +248,10 @@ public class WorldMap {
 	}
 
 	public void setMapOverlayMode(MapOverlayMode overlayMode) {
-		this.mapOverlayMode = overlayMode;
+		if (this.mapOverlayMode != overlayMode) {
+			disposeImages();
+			this.mapOverlayMode = overlayMode;
+		}
 	}
 
 	public boolean isMapOverlayMode(MapOverlayMode mapOverlayMode) {
@@ -148,6 +259,7 @@ public class WorldMap {
 	}
 
 	public void disposeImages() {
+		if (externalMap != null) externalMap.close();
 		for (MapImage image : mapImages.values()) {
 			image.dispose();
 		}
@@ -161,6 +273,7 @@ public class WorldMap {
 		public final int chunkX;
 		public final int chunkZ;
 		private boolean disposed;
+		private int[] savedPixels;
 
 		private MapImage(int chunkX, int chunkZ, NativeImageBackedTexture texture) {
 			this.textureId = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("mtr_dashboard_map", texture);
