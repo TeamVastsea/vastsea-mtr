@@ -2,46 +2,52 @@ import org.apache.tools.ant.filters.ReplaceTokens
 import org.mtr.mod.BuildTools
 
 plugins {
-	id "net.minecraftforge.gradle" version "6.+"
-	id "org.spongepowered.mixin" version "+"
+	id "net.neoforged.moddev.legacyforge" version "2.0.152"
 }
 
 final BuildTools buildTools = new BuildTools(minecraftVersion, "forge", project)
 
-minecraft {
-	mappings channel: "official", version: minecraftVersion
-	accessTransformer = file("src/main/resources/META-INF/accesstransformer.cfg")
+legacyForge.setVersion("${minecraftVersion}-${buildTools.getForgeVersion()}")
+
+legacyForge {
 	runs {
-		configureEach {
-			property "forge.logging.markers", "REGISTRIES"
-			property "forge.logging.console.level", "debug"
+		client { client() }
+		server { server() }
+	}
+	mods {
+		mtr {
+			sourceSet sourceSets.main
 		}
-		client {}
-		server { args "--nogui" }
 	}
 }
 
 sourceSets.main.resources { srcDir "src/generated/resources" }
 
+if (minecraftVersion == "1.20.1") {
+	sourceSets.main.java.srcDir "src/distantHorizons/java"
+}
+
 dependencies {
-	minecraft "net.minecraftforge:forge:${minecraftVersion}-${buildTools.getForgeVersion()}"
 	annotationProcessor "org.spongepowered:mixin:+:processor"
 	shadowImplementation "org.mtr:Minecraft-Mappings-forge-${minecraftVersion}:0.0.1-dev"
 
+	if (minecraftVersion == "1.20.1") {
+		// Distant Horizons API 7.4.0, supplied at runtime by the optional client mod.
+		compileOnly "maven.modrinth:distanthorizonsapi:ZLWfEcCV"
+	}
+
 	if (buildTools.hasJadeSupport()) {
-		compileOnly fg.deobf("maven.modrinth:jade:${buildTools.getJadeVersion()}")
+		modCompileOnly "maven.modrinth:jade:${buildTools.getJadeVersion()}"
 	}
 
 	if (buildTools.hasWthitSupport()) {
-		compileOnly fg.deobf("mcp.mobius.waila:wthit-api:${buildTools.getWthitVersion()}")
+		modCompileOnly "mcp.mobius.waila:wthit-api:${buildTools.getWthitVersion()}"
 	}
 }
 
 mixin {
 	add sourceSets.main, "mtr.refmap.json"
 	config "mtr.mixins.json"
-	debug.verbose = true
-	debug.export = true
 }
 
 java {
@@ -134,12 +140,11 @@ build {
 }
 
 shadowJar {
-	finalizedBy "reobfShadowJar"
 	exclude excludeAssets == "true" ? "assets" : "abc123"
 }
 
-reobf {
-	shadowJar {}
+obfuscation {
+	reobfuscate(tasks.named("shadowJar"), sourceSets.main)
 }
 
 assemble.dependsOn shadowJar
