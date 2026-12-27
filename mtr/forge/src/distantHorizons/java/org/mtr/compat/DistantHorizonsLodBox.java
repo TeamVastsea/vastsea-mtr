@@ -13,21 +13,32 @@ final class DistantHorizonsLodBox extends DhApiRenderableBox {
 
 	final double yaw;
 	final double pitch;
+	final int[] faceColors;
 
 	DistantHorizonsLodBox(Vector center, double halfWidth, double halfHeight, double halfLength, double yaw, double pitch, Color color, EDhApiBlockMaterial material) {
+		this(center, halfWidth, halfHeight, halfLength, yaw, pitch, color, material, new int[]{color.getRGB() & 0xFFFFFF, color.getRGB() & 0xFFFFFF, color.getRGB() & 0xFFFFFF, color.getRGB() & 0xFFFFFF, color.getRGB() & 0xFFFFFF, color.getRGB() & 0xFFFFFF});
+	}
+
+	private DistantHorizonsLodBox(Vector center, double halfWidth, double halfHeight, double halfLength, double yaw, double pitch, Color color, EDhApiBlockMaterial material, int[] faceColors) {
 		super(new DhApiVec3d(center.x - halfWidth, center.y - halfHeight, center.z - halfLength),
 				new DhApiVec3d(center.x + halfWidth, center.y + halfHeight, center.z + halfLength), color, material);
 		this.yaw = yaw;
 		this.pitch = pitch;
+		this.faceColors = faceColors;
 	}
 
-	static DistantHorizonsLodBox fromModel(Box part, double yaw, double pitch, Color color) {
+	static DistantHorizonsLodBox fromModel(Box part, double yaw, double pitch, int[] colors, int averageColor) {
 		final Vector center = new Vector((part.getMinXMapped() + part.getMaxXMapped()) / 2,
 				(part.getMinYMapped() + part.getMaxYMapped()) / 2, (part.getMinZMapped() + part.getMaxZMapped()) / 2)
 				.rotateX(pitch).rotateY(yaw);
+		final int fallback = averageColor < 0 ? 0x999999 : averageColor;
+		final int[] faceColors = colors.clone();
+		for (int i = 0; i < faceColors.length; i++) {
+			if (faceColors[i] < 0) faceColors[i] = fallback;
+		}
 		return new DistantHorizonsLodBox(center, Math.max(0.015, (part.getMaxXMapped() - part.getMinXMapped()) / 2),
 				Math.max(0.015, (part.getMaxYMapped() - part.getMinYMapped()) / 2),
-				Math.max(0.015, (part.getMaxZMapped() - part.getMinZMapped()) / 2), yaw, pitch, color, EDhApiBlockMaterial.METAL);
+				Math.max(0.015, (part.getMaxZMapped() - part.getMinZMapped()) / 2), yaw, pitch, new Color(fallback), EDhApiBlockMaterial.METAL, faceColors);
 	}
 
 	DhApiRenderableBox enclosingBox() {

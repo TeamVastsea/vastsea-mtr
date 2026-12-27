@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, inject} from "@angular/core";
 import {MapComponent} from "./component/map/map.component";
 import {StationPanelComponent} from "./component/station-panel/station-panel.component";
@@ -16,6 +17,7 @@ import {ClientPanelComponent} from "./component/client-panel/client-panel.compon
 @Component({
 	selector: "app-root",
 	imports: [
+		TranslocoPipe,
 		MapComponent,
 		ButtonModule,
 		TooltipModule,

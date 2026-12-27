@@ -56,7 +56,8 @@ public class RenderVehicles implements IGui {
 		final boolean canRide = !clientPlayerEntity.isSpectator();
 
 		// Iterate all vehicles that the client knows about
-		MinecraftClientData.getInstance().vehicles.forEach(vehicle -> {
+		MinecraftClientData.getInstance().vehicles.forEach(vehicle -> VehicleRenderContext.run(
+				vehicle.getTransportMode() == TransportMode.TRAIN && distantHorizons != null && distantHorizons.shouldDisableVehicleDistanceFog(), () -> {
 			// Used to store gangway or barrier connection positions of the previously iterated car
 			final ObjectArrayList<PreviousConnectionPositions> previousGangwayPositionsList = new ObjectArrayList<>();
 			final ObjectArrayList<PreviousConnectionPositions> previousBarrierPositionsList = new ObjectArrayList<>();
@@ -95,8 +96,10 @@ public class RenderVehicles implements IGui {
 
 			// Iterate all cars of a vehicle
 			iterateWithIndex(vehiclePropertiesList, (carNumber, vehicleCarDetails) -> {
-				if (distantHorizons != null && vehicle.getTransportMode() == TransportMode.TRAIN && ridingCarNumber < 0 &&
-						distantHorizons.updateTrainCar(vehicle.getId(), carNumber, vehiclePropertiesList.size(), vehicleCarDetails.left(), vehicleCarDetails.right().right())) {
+				final DistantHorizonsCompat.VehicleRenderMode renderMode = distantHorizons != null && vehicle.getTransportMode() == TransportMode.TRAIN && ridingCarNumber < 0 ?
+						distantHorizons.updateTrainCar(vehicle.getId(), carNumber, vehiclePropertiesList.size(), vehicleCarDetails.left(), vehicleCarDetails.right().right()) :
+						DistantHorizonsCompat.VehicleRenderMode.DETAILED;
+				if (renderMode == DistantHorizonsCompat.VehicleRenderMode.LOD) {
 					return;
 				}
 				cullingTasks.add(occlusionCullingInstance -> {
@@ -113,7 +116,8 @@ public class RenderVehicles implements IGui {
 					return () -> vehicle.persistentVehicleData.rayTracing[carNumber] = shouldRender;
 				});
 
-				if (vehicle.persistentVehicleData.rayTracing[carNumber] || VehicleRidingMovement.isRiding(vehicle.getId())) {
+				// The asynchronous occlusion result may be stale while DH owns the car.
+				if (renderMode == DistantHorizonsCompat.VehicleRenderMode.DETAILED_TRANSITION || vehicle.persistentVehicleData.rayTracing[carNumber] || VehicleRidingMovement.isRiding(vehicle.getId())) {
 					CustomResourceLoader.getVehicleById(vehicle.getTransportMode(), vehicleCarDetails.left().getVehicleId(), vehicleResourceDetails -> {
 						final VehicleResource vehicleResource = vehicleResourceDetails.left();
 						final boolean fromResourcePackCreator = vehicleResourceDetails.rightBoolean() && !vehicle.getIsOnRoute();
@@ -352,7 +356,7 @@ public class RenderVehicles implements IGui {
 					});
 				}
 			});
-		});
+		}));
 
 		if (!OptimizedRenderer.renderingShadows()) {
 			MainRenderer.WORKER_THREAD.scheduleVehicles(occlusionCullingInstance -> {

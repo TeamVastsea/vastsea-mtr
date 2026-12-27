@@ -18,10 +18,12 @@ import org.mtr.mod.render.DynamicVehicleModel;
 import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjRenderer;
 import org.mtr.mod.render.LodModel;
+import org.mtr.mod.render.LodMesh;
 import org.mtr.mod.render.LodModelCache;
 import org.mtr.mod.render.MainRenderer;
 import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.StoredMatrixTransformations;
+import org.mtr.mod.render.VehicleRenderContext;
 import org.mtr.mod.sound.BveVehicleSound;
 import org.mtr.mod.sound.BveVehicleSoundConfig;
 import org.mtr.mod.sound.LegacyVehicleSound;
@@ -223,6 +225,35 @@ public final class VehicleResource extends VehicleResourceSchema {
 		return null;
 	}
 
+	/** Advance the same lazy model caches used by the detailed renderer while the LOD remains visible. */
+	public boolean prepareDetailedModel(int carNumber, int totalCars) {
+		if (VehicleRenderContext.isDistanceFogDisabled()) {
+			CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.prepareVehicleRenderer();
+		}
+		final VehicleResourceCache body = getCachedVehicleResource(carNumber, totalCars, false);
+		if (body == null) return false;
+		// The normal bogie rendering path looks up the base variant independently.
+		final VehicleResourceCache bogies = bogie1Models.isEmpty() && bogie2Models.isEmpty() ? body : getCachedVehicleResource(0, 1, false);
+		if (bogies == null) return false;
+		// Keep the source models alive for dynamic parts, non-optimized rendering and displays.
+		for (final VehicleModel model : getAllModels(carNumber, totalCars)) {
+			if (model != null && model.cachedModel.getData(false) == null) return false;
+		}
+		for (final VehicleModel model : bogie1Models) {
+			if (model != null && model.cachedModel.getData(false) == null) return false;
+		}
+		for (final VehicleModel model : bogie2Models) {
+			if (model != null && model.cachedModel.getData(false) == null) return false;
+		}
+		if (Config.getClient().getEnableGpuObjVehicleInstancing() && GpuObjCompat.isSupported()) {
+			body.optimizedModels.values().forEach(OptimizedModelWrapper::getVehicleMeshes);
+			body.optimizedModelsDoorsClosed.values().forEach(OptimizedModelWrapper::getVehicleMeshes);
+			bogies.optimizedModelsBogie1.values().forEach(OptimizedModelWrapper::getVehicleMeshes);
+			bogies.optimizedModelsBogie2.values().forEach(OptimizedModelWrapper::getVehicleMeshes);
+		}
+		return true;
+	}
+
 	public void queue(StoredMatrixTransformations storedMatrixTransformations, VehicleExtension vehicle, int carNumber, int totalCars, int light, boolean noOpenDoorways) {
 		final VehicleResourceCache vehicleResourceCache = getCachedVehicleResource(carNumber, totalCars, false);
 		if (vehicleResourceCache != null) {
@@ -303,7 +334,8 @@ public final class VehicleResource extends VehicleResourceSchema {
 			return cached;
 		}
 
-		final ObjectArrayList<Box> parts = new ObjectArrayList<>();
+		final ObjectArrayList<LodModel.Part> parts = new ObjectArrayList<>();
+		final ObjectArrayList<LodMesh.Source> meshes = new ObjectArrayList<>();
 		for (final VehicleModel model : loadModelList(modelCar, modelCount)) {
 			if (model != null) {
 				final DynamicVehicleModel loaded = model.cachedModel.getData(false, LodModelCache::hasParts);
@@ -311,11 +343,28 @@ public final class VehicleResource extends VehicleResourceSchema {
 					return null;
 				}
 				LodModelCache.collectParts(loaded, parts);
+				LodModelCache.collectMesh(loaded, meshes);
 			}
 		}
-		final LodModel generated = new LodModel(parts);
+		if (!collectLodBogie(bogie1Models, bogie1Position, meshes) ||
+				(bogie1Position != bogie2Position && !collectLodBogie(bogie2Models, bogie2Position, meshes))) {
+			return null;
+		}
+		final LodModel generated = new LodModel(parts, true, meshes);
 		LodModelCache.putVehicle(this, variant, generated);
 		return generated;
+	}
+
+	private static boolean collectLodBogie(ObjectArrayList<VehicleModel> models, double position, ObjectArrayList<LodMesh.Source> output) {
+		final ObjectArrayList<LodMesh.Source> sources = new ObjectArrayList<>();
+		for (final VehicleModel model : models) {
+			if (model == null) continue;
+			final DynamicVehicleModel loaded = model.cachedModel.getData(false, LodModelCache::hasParts);
+			if (loaded == null) return false;
+			LodModelCache.collectMesh(loaded, sources);
+		}
+		sources.forEach(source -> output.add(source.translatedZ(position)));
+		return true;
 	}
 
 	public void iterateBogieModels(int bogieIndex, ModelConsumer modelConsumer) {

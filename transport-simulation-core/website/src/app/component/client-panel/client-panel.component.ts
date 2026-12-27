@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, EventEmitter, inject, Output} from "@angular/core";
 import {TooltipModule} from "primeng/tooltip";
 import {CheckboxModule} from "primeng/checkbox";
@@ -18,6 +19,7 @@ import {ROUTE_TYPES} from "../../data/routeType";
 @Component({
 	selector: "app-client-panel",
 	imports: [
+		TranslocoPipe,
 		FloatLabelModule,
 		SelectModule,
 		CheckboxModule,

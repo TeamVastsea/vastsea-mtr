@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.20)
+project(vastsea_meshoptimizer LANGUAGES CXX)
+include(FetchContent)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(MESHOPT_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+set(MESHOPT_BUILD_GLTFPACK OFF CACHE BOOL "" FORCE)
+set(MESHOPT_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(meshoptimizer
+    URL https://codeload.github.com/zeux/meshoptimizer/tar.gz/refs/tags/v1.3
+    URL_HASH SHA256=ca4f47d451201593904b9e3067fa54b65db94bc34ab5173864950862b748a145
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(meshoptimizer)
+find_package(JNI REQUIRED)
+add_library(vastsea_meshoptimizer SHARED bridge.cpp)
+target_include_directories(vastsea_meshoptimizer PRIVATE ${JNI_INCLUDE_DIRS})
+target_link_libraries(vastsea_meshoptimizer PRIVATE meshoptimizer)
+target_compile_features(vastsea_meshoptimizer PRIVATE cxx_std_17)
+set_target_properties(vastsea_meshoptimizer PROPERTIES CXX_VISIBILITY_PRESET hidden)
+install(TARGETS vastsea_meshoptimizer LIBRARY DESTINATION . RUNTIME DESTINATION .)
+install(FILES ${meshoptimizer_SOURCE_DIR}/LICENSE.md DESTINATION . RENAME meshoptimizer-LICENSE.md)

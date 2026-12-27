@@ -2,38 +2,38 @@
 	<div class="column gap padding-sides">
 		<app-title [name]="getStation()?.name ?? ''" [color]="getStationColor()"/>
 		<div class="row gap-small center">
-			<div class="row gap center" pTooltip="Location" tooltipPosition="left">
+			<div class="row gap center" [pTooltip]="'location' | transloco" tooltipPosition="left">
 				<div class="material-icons">my_location</div>
 				<div>({{ getCoordinatesText() }})</div>
 			</div>
 			<div class="row center">
-				<button pButton class="icon-button" [rounded]="true" [text]="true" (click)="copyLocation(icon)" pTooltip="Copy Location" tooltipPosition="bottom">
+				<button pButton class="icon-button" [rounded]="true" [text]="true" (click)="copyLocation(icon)" [pTooltip]="'copy_location' | transloco" tooltipPosition="bottom">
 					<div class="material-icons" #icon>content_copy</div>
 				</button>
-				<button pButton class="icon-button" [rounded]="true" [text]="true" (click)="focus()" pTooltip="Focus on Map" tooltipPosition="bottom">
+				<button pButton class="icon-button" [rounded]="true" [text]="true" (click)="focus()" [pTooltip]="'focus_on_map' | transloco" tooltipPosition="bottom">
 					<div class="material-icons">filter_center_focus</div>
 				</button>
 			</div>
 		</div>
 		<div class="row gap center">
-			<div class="row gap center" pTooltip="Fare Zones" tooltipPosition="left">
+			<div class="row gap center" [pTooltip]="'fare_zones' | transloco" tooltipPosition="left">
 				<div class="material-icons">sell</div>
 				<div>({{ getZoneText() }})</div>
 			</div>
 		</div>
 		<div class="row center">
-			<div class="material-icons" pTooltip="Directions" tooltipPosition="left">directions</div>
-			<p-button label="Start" variant="text" (onClick)="openDirections(true)"/>
-			<p-button label="End" variant="text" (onClick)="openDirections(false)"/>
+			<div class="material-icons" [pTooltip]="'directions' | transloco" tooltipPosition="left">directions</div>
+			<p-button [label]="'start' | transloco" variant="text" (onClick)="openDirections(true)"/>
+			<p-button [label]="'end' | transloco" variant="text" (onClick)="openDirections(false)"/>
 		</div>
 	</div>
 
 	<p-tabs class="wrapper" (valueChange)="resetArrivalFilter()" value="0">
 		<p-tablist>
-			<p-tab value="0">Arrivals</p-tab>
-			<p-tab value="1">Routes</p-tab>
+			<p-tab value="0">{{ 'arrivals' | transloco }}</p-tab>
+			<p-tab value="1">{{ 'routes' | transloco }}</p-tab>
 			@if (getConnections().length > 0) {
-				<p-tab value="2">Connections</p-tab>
+				<p-tab value="2">{{ 'connections' | transloco }}</p-tab>
 			}
 		</p-tablist>
 
@@ -72,16 +72,16 @@
 
 						<div class="row gap-small center" [style.display]="getHasTerminating() ? '' : 'none'">
 							<p-checkbox #showTerminatingCheckbox inputId="showTerminatingCheckbox" [binary]="true" (onChange)="updateArrivalFilter(showTerminatingCheckbox.checked)"/>
-							<label for="showTerminatingCheckbox">Show Terminating</label>
+							<label for="showTerminatingCheckbox">{{ 'show_terminating' | transloco }}</label>
 						</div>
 
 						<div class="column">
 							@for (arrival of getArrivals(); track $index) {
 								<div class="column">
 									<p-divider class="small-divider"/>
-									<app-data-list-entry [icons]="[arrival.routeTypeIcon, getCircularStateIcon(arrival.circularState)]" [title]="[arrival.destination | formatName, arrival.getArrivalTime() | formatTime : 'Arrived']" [subtitles]="[
-										[(arrival.routeName | formatName) + ' ' + (arrival.routeNumber | formatName), arrival.isContinuous ? 'Every 8 Seconds' : arrival.arrival | formatDate],
-										['Platform ' + arrival.platformName, arrival.isContinuous ? '' : (arrival.getDeviation() | formatTime :'') + ' ' + arrival.getDeviationString()]
+									<app-data-list-entry [icons]="[arrival.routeTypeIcon, getCircularStateIcon(arrival.circularState)]" [title]="[arrival.destination | formatName, arrival.getArrivalTime() | formatTime : ('arrived' | transloco)]" [subtitles]="[
+										[(arrival.routeName | formatName) + ' ' + (arrival.routeNumber | formatName), arrival.isContinuous ? ('every_8_seconds' | transloco) : arrival.arrival | formatDate],
+										[('platform' | transloco) + ' ' + arrival.platformName, arrival.isContinuous ? '' : (arrival.getDeviation() | formatTime :'') + ' ' + arrival.getDeviationString()]
 									]" [color]="arrival.routeColor | formatColor" [useLightColor]="!arrival.realtime" [clickable]="true" (entryClicked)="showDetails(arrival)"/>
 								</div>
 							}
@@ -94,7 +94,7 @@
 				<div class="column gap padding-top-bottom padding-sides content">
 					<div class="row gap-small center">
 						<p-checkbox #showDetailsCheckbox inputId="showDetailsCheckbox" [binary]="true"/>
-						<label for="showDetailsCheckbox">Show Details</label>
+						<label for="showDetailsCheckbox">{{ 'show_details' | transloco }}</label>
 					</div>
 					<div class="column">
 						@for (route of getRoutes(); track $index) {
@@ -125,20 +125,20 @@
 	</p-tabs>
 </div>
 
-<p-dialog header="Arrival Details" [visible]="!!dialogData" [modal]="true" [dismissableMask]="true">
+<p-dialog [header]="'arrival_details' | transloco" [visible]="!!dialogData" [modal]="true" [dismissableMask]="true">
 	<div class="column gap">
 		<div class="column">
-			<div class="title">Departure Index</div>
+			<div class="title">{{ 'departure_index' | transloco }}</div>
 			<div>{{ dialogData?.departureIndex }}</div>
 		</div>
 		<div class="column">
-			<div class="title">{{ dialogData?.cars?.length }}-Car Vehicle</div>
+			<div class="title">{{ dialogData?.cars?.length }} {{ 'car_vehicle' | transloco }}</div>
 			@for (car of dialogData?.cars; track $index) {
 				<div>{{ car }}</div>
 			}
 		</div>
 	</div>
 	<ng-template #footer>
-		<p-button label="Close" (onClick)="dialogData = undefined"/>
+		<p-button [label]="'close' | transloco" (onClick)="dialogData = undefined"/>
 	</ng-template>
 </p-dialog>

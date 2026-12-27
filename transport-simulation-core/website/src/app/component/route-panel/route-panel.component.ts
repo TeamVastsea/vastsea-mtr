@@ -1,3 +1,4 @@
+import {TranslocoPipe} from "@jsverse/transloco";
 import {Component, EventEmitter, inject, Output} from "@angular/core";
 import {RouteKeyService, RouteVariationService} from "../../service/route.service";
 import {FormatNamePipe} from "../../pipe/formatNamePipe";
@@ -17,6 +18,7 @@ import {FormsModule} from "@angular/forms";
 @Component({
 	selector: "app-route-panel",
 	imports: [
+		TranslocoPipe,
 		FloatLabelModule,
 		SelectModule,
 		CheckboxModule,

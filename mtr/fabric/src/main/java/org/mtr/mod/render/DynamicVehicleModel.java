@@ -31,28 +31,30 @@ public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstra
 	private final Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStage = new Object2ObjectOpenHashMap<>();
 	private final Object2ObjectOpenHashMap<PartCondition, Object2ObjectOpenHashMap<RenderStage, ObjectArrayList<OptimizedModelWrapper.ObjModelWrapper>>> objModelsForPartConditionAndRenderStageDoorsClosed = new Object2ObjectOpenHashMap<>();
 
-	public DynamicVehicleModel(BlockbenchModel blockbenchModel, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id) {
+	public DynamicVehicleModel(BlockbenchModel blockbenchModel, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id, @Nullable ResourceProvider resourceProvider) {
 		super(blockbenchModel.getTextureWidth(), blockbenchModel.getTextureHeight());
-		final List<Box> lodParts = newLodParts();
+		final List<LodModel.Part> lodParts = newLodParts();
+		final LodTextureSampler sampler = lodParts == null || resourceProvider == null ? null : new LodTextureSampler(resourceProvider, texture);
+		final LodMeshCapture meshCapture = sampler == null ? null : LodMeshCapture.create();
 
 		final Object2ObjectOpenHashMap<String, BlockbenchElement> uuidToBlockbenchElement = new Object2ObjectOpenHashMap<>();
 		blockbenchModel.getElements().forEach(blockbenchElement -> uuidToBlockbenchElement.put(blockbenchElement.getUuid(), blockbenchElement));
 
 		final Object2ObjectOpenHashMap<String, ObjectObjectImmutablePair<ModelPartExtension, MutableBox>> nameToPart = new Object2ObjectOpenHashMap<>();
 		final Object2ObjectOpenHashMap<String, ObjectArrayList<ModelDisplayPart>> nameToDisplayParts = new Object2ObjectOpenHashMap<>();
-		final Object2ObjectOpenHashMap<String, List<Box>> nameToLodBounds = new Object2ObjectOpenHashMap<>();
+		final Object2ObjectOpenHashMap<String, List<LodModel.Part>> nameToLodBounds = new Object2ObjectOpenHashMap<>();
 		blockbenchModel.getOutlines().forEach(blockbenchOutline -> {
 			final ObjectHolder<ModelPartExtension> parentModelPart = new ObjectHolder<>(this::createModelPart);
 			final MutableBox mutableBox = new MutableBox();
 			final ObjectArrayList<ModelDisplayPart> modelDisplayParts = new ObjectArrayList<>();
-			final List<Box> lodBounds = lodParts == null ? null : new ObjectArrayList<>();
+			final List<LodModel.Part> lodBounds = lodParts == null ? null : new ObjectArrayList<>();
 
 			iterateChildren(blockbenchOutline, null, id, new GroupTransformations(), (uuid, groupTransformations) -> {
 				final BlockbenchElement blockbenchElement = uuidToBlockbenchElement.remove(uuid);
 				if (blockbenchElement != null) {
 					final ModelDisplayPart modelDisplayPart = new ModelDisplayPart();
 					modelDisplayParts.add(modelDisplayPart);
-					mutableBox.add(blockbenchElement.setModelPart(parentModelPart.createAndGet().addChild(), groupTransformations, modelDisplayPart, (float) modelProperties.getModelYOffset(), lodBounds));
+					mutableBox.add(blockbenchElement.setModelPart(parentModelPart.createAndGet().addChild(), groupTransformations, modelDisplayPart, (float) modelProperties.getModelYOffset(), lodBounds, sampler, blockbenchModel.getTextureWidth(), blockbenchModel.getTextureHeight()));
 				}
 			});
 
@@ -72,20 +74,24 @@ public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstra
 		modelProperties.addPartsIfEmpty(nameToPart.keySet());
 		this.texture = texture;
 		this.modelProperties = modelProperties;
-		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(texture, nameToPart, nameToDisplayParts, positionDefinitions, floors, doorways, materialGroupsForPartConditionAndRenderStage, materialGroupsForPartConditionAndRenderStageDoorsClosed, nameToLodBounds, lodParts));
+		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(texture, nameToPart, nameToDisplayParts, positionDefinitions, floors, doorways, materialGroupsForPartConditionAndRenderStage, materialGroupsForPartConditionAndRenderStageDoorsClosed, nameToLodBounds, lodParts, meshCapture));
 		LodModelCache.storeParts(this, lodParts);
+		if (meshCapture != null) LodModelCache.storeMesh(this, meshCapture.finish());
 		testDoors(id);
 	}
 
-	public DynamicVehicleModel(Object2ObjectAVLTreeMap<String, OptimizedModel.ObjModel> nameToObjModels, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id) {
+	public DynamicVehicleModel(Object2ObjectAVLTreeMap<String, OptimizedModel.ObjModel> nameToObjModels, Identifier texture, ModelProperties modelProperties, PositionDefinitions positionDefinitions, String id, @Nullable ResourceProvider resourceProvider) {
 		super(0, 0);
-		final List<Box> lodParts = newLodParts();
+		final List<LodModel.Part> lodParts = newLodParts();
+		final LodTextureSampler sampler = lodParts == null || resourceProvider == null ? null : new LodTextureSampler(resourceProvider, texture);
+		final LodMeshCapture meshCapture = sampler == null ? null : LodMeshCapture.create();
 		buildModel();
 		modelProperties.addPartsIfEmpty(nameToObjModels.keySet());
 		this.texture = texture;
 		this.modelProperties = modelProperties;
-		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(nameToObjModels, positionDefinitions, objModelsForPartConditionAndRenderStage, objModelsForPartConditionAndRenderStageDoorsClosed, modelProperties.getModelYOffset(), lodParts));
+		modelProperties.iterateParts(modelPropertiesPart -> modelPropertiesPart.writeCache(nameToObjModels, positionDefinitions, objModelsForPartConditionAndRenderStage, objModelsForPartConditionAndRenderStageDoorsClosed, modelProperties.getModelYOffset(), lodParts, sampler, meshCapture));
 		LodModelCache.storeParts(this, lodParts);
+		if (meshCapture != null) LodModelCache.storeMesh(this, meshCapture.finish());
 		testDoors(id);
 	}
 
@@ -94,7 +100,7 @@ public final class DynamicVehicleModel extends EntityModelExtension<EntityAbstra
 	}
 
 	@Nullable
-	private static List<Box> newLodParts() {
+	private static List<LodModel.Part> newLodParts() {
 		final DistantHorizonsCompat compat = DistantHorizonsCompat.instance;
 		return compat != null && compat.isRenderingEnabled() ? new ObjectArrayList<>() : null;
 	}

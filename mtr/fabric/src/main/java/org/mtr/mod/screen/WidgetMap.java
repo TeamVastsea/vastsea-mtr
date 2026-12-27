@@ -90,13 +90,8 @@ public class WidgetMap extends ClickableWidgetExtension implements IGui {
 		// World map
 		if (world != null) {
 			worldMap.tick(World.cast(world), player, delta);
-			worldMap.forEachTile(mapImage -> {
-				final int posX = mapImage.chunkX * WorldMap.CHUNK_SIZE;
-				final int posZ = mapImage.chunkZ * WorldMap.CHUNK_SIZE;
-				if (posX + WorldMap.CHUNK_SIZE < topLeft.leftInt() || posZ + WorldMap.CHUNK_SIZE < (topLeft).rightInt() || posX > bottomRight.leftInt() || posZ > bottomRight.rightInt()) {
-					return;
-				}
-				drawTextureFromWorldCoords(guiDrawing, mapImage.textureId, posX, posZ, posX + WorldMap.CHUNK_SIZE, posZ + WorldMap.CHUNK_SIZE);
+			worldMap.forEachTile(World.cast(world), topLeft.leftInt(), topLeft.rightInt(), bottomRight.leftInt(), bottomRight.rightInt(), mapImage -> {
+				drawTextureFromWorldCoords(guiDrawing, mapImage.texture(), mapImage.x(), mapImage.z(), mapImage.x() + mapImage.size(), mapImage.z() + mapImage.size());
 			});
 		}
 
@@ -372,8 +367,15 @@ public class WidgetMap extends ClickableWidgetExtension implements IGui {
 		final double z1 = (posZ1 - centerY) * scale + height / 2D;
 		final double x2 = (posX2 - centerX) * scale + width / 2D;
 		final double z2 = (posZ2 - centerY) * scale + height / 2D;
-		final float uScale = x1 >= 0 ? 0 : 1F - (float) ((x2 - 0) / (x2 - x1));
-		guiDrawing.drawTexture(getX2() + Math.max(0, x1), getY2() + z1, getX2() + x2, getY2() + z2, uScale, 0, 1, 1);
+		final double left = Math.max(0, x1);
+		final double top = Math.max(0, z1);
+		final double right = Math.min(width, x2);
+		final double bottom = Math.min(height, z2);
+		if (right > left && bottom > top) {
+			guiDrawing.drawTexture(getX2() + left, getY2() + top, getX2() + right, getY2() + bottom,
+					(float) ((left - x1) / (x2 - x1)), (float) ((top - z1) / (z2 - z1)),
+					(float) ((right - x1) / (x2 - x1)), (float) ((bottom - z1) / (z2 - z1)));
+		}
 		guiDrawing.finishDrawingTexture();
 	}
 

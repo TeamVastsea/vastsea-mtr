@@ -5,18 +5,18 @@
 			<p-select inputId="dropdown" [options]="getDropdownRoutes()" optionLabel="name" (onChange)="selectRoute($event.value.id)" [(ngModel)]="dropdownValue" [fluid]="true">
 				<ng-template #item let-route>{{ route.name | formatName }}</ng-template>
 			</p-select>
-			<label for="dropdown">Route Variation</label>
+			<label for="dropdown">{{ 'route_variation' | transloco }}</label>
 		</p-float-label>
 		@if (getTotalDurationSeconds(); as totalDurationSeconds) {
 			<div class="row gap center">
-				<div class="row gap center" pTooltip="Total Duration" tooltipPosition="left">
+				<div class="row gap center" [pTooltip]="'total_duration' | transloco" tooltipPosition="left">
 					<div class="material-icons">schedule</div>
 					<div>{{ totalDurationSeconds | formatTime : "" }}</div>
 				</div>
 			</div>
 		}
 		<div class="row gap center">
-			<div class="row gap center" pTooltip="Depot(s) For Route" tooltipPosition="left">
+			<div class="row gap center" [pTooltip]="'depot_s_for_route' | transloco" tooltipPosition="left">
 				<div class="material-icons">home</div>
 				@if (getRouteDepots().length === 0) {
 					<div>(None)</div>
@@ -38,11 +38,11 @@
 	<div class="column gap padding-sides content">
 		<div class="row gap-small center" [style.display]="hasDurations() ? '' : 'none'">
 			<p-checkbox #showDurationsCheckbox inputId="showDurationsCheckbox" [binary]="true"/>
-			<label for="showDurationsCheckbox">Show Travel Times</label>
+			<label for="showDurationsCheckbox">{{ 'show_travel_times' | transloco }}</label>
 		</div>
 		<div class="row gap-small center" [style.display]="hasDwellTimes() ? '' : 'none'">
 			<p-checkbox #showDwellTimesCheckbox inputId="showDwellTimesCheckbox" [binary]="true"/>
-			<label for="showDwellTimesCheckbox">Show Dwell Times</label>
+			<label for="showDwellTimesCheckbox">{{ 'show_dwell_times' | transloco }}</label>
 		</div>
 		<div class="column">
 			@for (stationDetails of getRouteStationDetails(); track $index) {
@@ -50,7 +50,7 @@
 					<div class="row center">
 						<app-data-list-entry class="spacing" [icons]="[]" [title]="[stationDetails.name | formatName, '']" [subtitles]="[]" [useLightColor]="false" [clickable]="true" (entryClicked)="stationClicked.emit(stationDetails.id)"/>
 						@if (showDwellTimesCheckbox.checked && stationDetails.dwellTimeSeconds) {
-							<div class="row center duration" pTooltip="Dwell Time">
+							<div class="row center duration" [pTooltip]="'dwell_time' | transloco">
 								<div class="material-icons">hourglass_empty</div>
 								<div>&nbsp;{{ stationDetails.dwellTimeSeconds | formatTime :"" }}</div>
 							</div>
@@ -61,7 +61,7 @@
 					@if (showDurationsCheckbox.checked && stationDetails.durationSeconds) {
 						<div class="row">
 							<div class="spacing"></div>
-							<div class="row center duration" pTooltip="Travel Time">
+							<div class="row center duration" [pTooltip]="'travel_time' | transloco">
 								<div class="material-icons">{{ getRouteIcon() }}</div>
 								<div>&nbsp;{{ stationDetails.durationSeconds | formatTime :"" }}</div>
 							</div>

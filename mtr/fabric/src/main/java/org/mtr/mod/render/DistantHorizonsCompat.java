@@ -46,12 +46,31 @@ public abstract class DistantHorizonsCompat {
 
 	public abstract int getLodDistance();
 
+	public boolean shouldDisableVehicleDistanceFog() {
+		return false;
+	}
+
+	public void renderWithoutVehicleDistanceFog(Runnable action) {
+		action.run();
+	}
+
+	/** Returns true when the loader will draw vehicles after world post-processing. */
+	public boolean deferVehicleRendering(long millisElapsed) {
+		return false;
+	}
+
 	public abstract void beginVehicleFrame(Vector3d cameraPosition);
 
+	public enum VehicleRenderMode {
+		DETAILED,
+		DETAILED_TRANSITION,
+		LOD
+	}
+
 	/**
-	 * Publishes the interpolated pose and returns whether DH is drawing this car.
+	 * Publishes the interpolated pose and selects the renderer responsible for this frame.
 	 */
-	public abstract boolean updateTrainCar(long vehicleId, int carIndex, int totalCars, VehicleCar car, PositionAndRotation pose);
+	public abstract VehicleRenderMode updateTrainCar(long vehicleId, int carIndex, int totalCars, VehicleCar car, PositionAndRotation pose);
 
 	public abstract void clear();
 }

@@ -121,10 +121,10 @@ public final class VehicleModel extends VehicleModelSchema {
 						textureId,
 						modelProperties,
 						positionDefinitions,
-						id
+						id, resourceProvider
 				);
 			} else if (ModelResourceLoader.isSupportedModelResource(modelResource)) {
-				return new DynamicVehicleModel(ModelResourceLoader.loadModel(modelResource, textureId, flipTextureV, resourceProvider), textureId, modelProperties, positionDefinitions, id);
+				return new DynamicVehicleModel(ModelResourceLoader.loadModel(modelResource, textureId, flipTextureV, resourceProvider), textureId, modelProperties, positionDefinitions, id, resourceProvider);
 			} else {
 				Init.LOGGER.error("[{}] Invalid model!", modelResource);
 				return new DynamicVehicleModel(
@@ -132,7 +132,7 @@ public final class VehicleModel extends VehicleModelSchema {
 						textureId,
 						modelProperties,
 						positionDefinitions,
-						id
+						id, resourceProvider
 				);
 			}
 		} catch (Exception e) {
@@ -142,7 +142,7 @@ public final class VehicleModel extends VehicleModelSchema {
 					textureId,
 					modelProperties,
 					positionDefinitions,
-					id
+					id, resourceProvider
 			);
 		} finally {
 			CustomResourceLoader.OPTIMIZED_RENDERER_WRAPPER.finishReload();

@@ -6,6 +6,8 @@ import org.mtr.mapping.holder.Box;
 import org.mtr.mapping.holder.Vector3d;
 import org.mtr.mapping.mapper.ModelPartExtension;
 import org.mtr.mod.generated.resource.BlockbenchElementSchema;
+import org.mtr.mod.render.LodModel;
+import org.mtr.mod.render.LodTextureSampler;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -22,10 +24,10 @@ public final class BlockbenchElement extends BlockbenchElementSchema {
 	}
 
 	public Box setModelPart(ModelPartExtension parentModelPart, GroupTransformations groupTransformations, ModelDisplayPart modelDisplayPart, float modelYOffset) {
-		return setModelPart(parentModelPart, groupTransformations, modelDisplayPart, modelYOffset, null);
+		return setModelPart(parentModelPart, groupTransformations, modelDisplayPart, modelYOffset, null, null, 0, 0);
 	}
 
-	public Box setModelPart(ModelPartExtension parentModelPart, GroupTransformations groupTransformations, ModelDisplayPart modelDisplayPart, float modelYOffset, @Nullable List<Box> lodBounds) {
+	public Box setModelPart(ModelPartExtension parentModelPart, GroupTransformations groupTransformations, ModelDisplayPart modelDisplayPart, float modelYOffset, @Nullable List<LodModel.Part> lodBounds, @Nullable LodTextureSampler sampler, int textureWidth, int textureHeight) {
 		// Add model Y offset when creating the model parts
 		final float originX = -Utilities.getElement(origin, 0, 0D).floatValue();
 		final float originY = -Utilities.getElement(origin, 1, 0D).floatValue() - modelYOffset * 16;
@@ -47,7 +49,8 @@ public final class BlockbenchElement extends BlockbenchElementSchema {
 
 		modelPart.addCuboid(x, y, z, sizeX, sizeY, sizeZ, (float) inflate, !shade || mirror_uv);
 		if (lodBounds != null) {
-			lodBounds.add(newGroupTransformations.getLodBounds(x, y, z, sizeX, sizeY, sizeZ, inflate, modelYOffset));
+			final Box bounds = newGroupTransformations.getLodBounds(x, y, z, sizeX, sizeY, sizeZ, inflate, modelYOffset);
+			lodBounds.add(sampler == null ? new LodModel.Part(bounds, -1) : new LodModel.Part(bounds, sampler.cuboidColors(Utilities.getElement(uv_offset, 0, 0L).intValue(), Utilities.getElement(uv_offset, 1, 0L).intValue(), sizeX, sizeY, sizeZ, textureWidth, textureHeight)));
 		}
 
 		newGroupTransformations.create(modelDisplayPart.storedMatrixTransformations, modelYOffset);

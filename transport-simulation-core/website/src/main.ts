@@ -1,3 +1,4 @@
+import {getCookie} from "./app/data/utilities";
 import "reflect-metadata";
 import {bootstrapApplication} from "@angular/platform-browser";
 import {AppComponent} from "./app/app.component";
@@ -27,7 +28,8 @@ bootstrapApplication(AppComponent, {
 		provideTransloco({
 			config: {
 				availableLangs: ["en", "zh"],
-				defaultLang: "en",
+				defaultLang: getCookie("language") === "zh" ? "zh" : "en",
+				fallbackLang: "en",
 				reRenderOnLangChange: true,
 				prodMode: !isDevMode(),
 			},

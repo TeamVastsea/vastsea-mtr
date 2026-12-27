@@ -117,11 +117,31 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		}
 
 		final Vector3d cameraShakeOffset = clientPlayerEntity.getPos().subtract(offset);
-		RenderVehicles.render(millisElapsed, cameraShakeOffset);
+		final DistantHorizonsCompat distantHorizons = DistantHorizonsCompat.instance;
+		final boolean vehiclesDeferred = !renderingShadows && distantHorizons != null && distantHorizons.deferVehicleRendering(millisElapsed);
+		if (!vehiclesDeferred) {
+			RenderVehicles.render(millisElapsed, cameraShakeOffset);
+		}
 		RenderLifts.render(millisElapsed, cameraShakeOffset);
 		RenderRails.render();
 		GpuObjDebugStats.scheduleDiagnosticRender();
+		flushRenders(graphicsHolder, offset, gpuObjSupported);
+		if (!vehiclesDeferred) {
+			GpuObjDebugStats.finishFrame();
+		}
+	}
 
+	public static void renderDeferredVehicles(GraphicsHolder graphicsHolder, Vector3d cameraPosition, long millisElapsed) {
+		final ClientPlayerEntity player = MinecraftClient.getInstance().getPlayerMapped();
+		if (player == null) return;
+		final boolean gpuObjSupported = GpuObjCompat.isSupported();
+		if (gpuObjSupported) GpuObjRenderer.INSTANCE.beginFrame(cameraPosition, graphicsHolder, false);
+		RenderVehicles.render(millisElapsed, player.getPos().subtract(cameraPosition));
+		flushRenders(graphicsHolder, cameraPosition, gpuObjSupported);
+		GpuObjDebugStats.finishFrame();
+	}
+
+	private static void flushRenders(GraphicsHolder graphicsHolder, Vector3d offset, boolean gpuObjSupported) {
 		for (int i = 0; i < TOTAL_RENDER_STAGES; i++) {
 			for (int j = 0; j < QueuedRenderLayer.values().length; j++) {
 				CURRENT_RENDERS.get(i).get(j).clear();
@@ -134,39 +154,6 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 			for (int j = 0; j < QueuedRenderLayer.values().length; j++) {
 				final QueuedRenderLayer queuedRenderLayer = QueuedRenderLayer.values()[j];
 				CURRENT_RENDERS.get(i).get(j).forEach((key, value) -> {
-					final RenderLayer renderLayer;
-					switch (queuedRenderLayer) {
-						case LIGHT:
-							renderLayer = MoreRenderLayers.getLight(key, false);
-							break;
-						case LIGHT_TRANSLUCENT:
-							renderLayer = MoreRenderLayers.getLight(key, true);
-							break;
-						case LIGHT_2:
-							renderLayer = MoreRenderLayers.getLight2(key);
-							break;
-						case INTERIOR:
-							renderLayer = MoreRenderLayers.getInterior(key);
-							break;
-						case INTERIOR_TRANSLUCENT:
-							renderLayer = MoreRenderLayers.getInteriorTranslucent(key);
-							break;
-						case EXTERIOR:
-							renderLayer = MoreRenderLayers.getExterior(key);
-							break;
-						case EXTERIOR_TRANSLUCENT:
-							renderLayer = MoreRenderLayers.getExteriorTranslucent(key);
-							break;
-						case LINES:
-							renderLayer = RenderLayer.getLines();
-							break;
-						default:
-							renderLayer = null;
-							break;
-					}
-					if (renderLayer != null) {
-						graphicsHolder.createVertexConsumer(renderLayer);
-					}
 					value.forEach(renderer -> renderer.accept(graphicsHolder, offset));
 				});
 			}
@@ -185,12 +172,43 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		if (gpuObjSupported) {
 			GpuObjRenderer.INSTANCE.clear();
 		}
-		GpuObjDebugStats.finishFrame();
+	}
+
+	@Nullable
+	private static RenderLayer getRenderLayer(Identifier identifier, QueuedRenderLayer queuedRenderLayer) {
+		switch (queuedRenderLayer) {
+			case LIGHT:
+				return MoreRenderLayers.getLight(identifier, false);
+			case LIGHT_TRANSLUCENT:
+				return MoreRenderLayers.getLight(identifier, true);
+			case LIGHT_2:
+				return MoreRenderLayers.getLight2(identifier);
+			case INTERIOR:
+				return MoreRenderLayers.getInterior(identifier);
+			case INTERIOR_TRANSLUCENT:
+				return MoreRenderLayers.getInteriorTranslucent(identifier);
+			case EXTERIOR:
+				return MoreRenderLayers.getExterior(identifier);
+			case EXTERIOR_TRANSLUCENT:
+				return MoreRenderLayers.getExteriorTranslucent(identifier);
+			case LINES:
+				return RenderLayer.getLines();
+			default:
+				return null;
+		}
 	}
 
 	public static void scheduleRender(@Nullable Identifier identifier, boolean priority, QueuedRenderLayer queuedRenderLayer, BiConsumer<GraphicsHolder, Vector3d> callback) {
 		if (identifier != null) {
-			RENDERS.get(priority ? 1 : 0).get(queuedRenderLayer.ordinal()).computeIfAbsent(identifier, key -> new ObjectArrayList<>()).add(callback);
+			final boolean disableDistanceFog = VehicleRenderContext.isDistanceFogDisabled();
+			RENDERS.get(priority ? 1 : 0).get(queuedRenderLayer.ordinal()).computeIfAbsent(identifier, key -> new ObjectArrayList<>()).add(
+					(graphicsHolder, offset) -> VehicleRenderContext.run(disableDistanceFog, () -> {
+						final RenderLayer renderLayer = getRenderLayer(identifier, queuedRenderLayer);
+						if (renderLayer != null) {
+							graphicsHolder.createVertexConsumer(renderLayer);
+						}
+						callback.accept(graphicsHolder, offset);
+					}));
 		}
 	}
 
