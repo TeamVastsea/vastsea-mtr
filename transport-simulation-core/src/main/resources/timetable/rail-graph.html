@@ -1,0 +1,1606 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>列车运行图 · Rail Graph</title>
+<style>
+:root {
+  color-scheme:light;
+  --ink:#172639; --quiet:#52637a; --border:#ced9e5; --blue:#274f83; --blue-hover:#1c3d68;
+  --paper:#fff; --surface:#f4f7fb; --canvas:#f9fbfd; --page:#e9eef4;
+  --hover:#edf3fb; --pressed:#dce8f7; --focus:#386dc0; --danger:#a1293d;
+  --radius:6px; --panel-radius:10px; --control-height:34px;
+  --shadow:0 1px 3px #12243a0d;
+  --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:var(--page); font:14px/1.45 "Inter",system-ui,sans-serif; }
+button,select,input { font:inherit; color:var(--ink); }
+button,select,input:not([type=range],[type=checkbox]) {
+  min-height:var(--control-height); max-width:100%; padding:6px 10px;
+  border:1px solid var(--border); border-radius:var(--radius); background:var(--paper);
+}
+button,select { cursor:pointer; }
+button { font-weight:600; }
+button:not(:disabled):hover,select:not(:disabled):hover { border-color:#8ca0b9; background:var(--hover); }
+button:not(:disabled):active { background:var(--pressed); }
+button[aria-pressed=true] { background:var(--pressed); color:var(--blue-hover); border-color:#a6bbd8; }
+button.danger { color:var(--danger); }
+button.danger:not(:disabled):is(:hover,:active) { background:#fceef0; border-color:var(--danger); }
+button.primary { background:var(--blue); border-color:var(--blue); color:var(--paper); }
+button.primary:not(:disabled):hover,button.primary:not(:disabled):active {
+  background:var(--blue-hover); border-color:var(--blue-hover);
+}
+button:disabled,select:disabled,input:disabled {
+  cursor:default; color:var(--quiet); background:#e6edf5; border-color:var(--border);
+}
+:where(button,select,input,canvas):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+input::placeholder { color:var(--quiet); opacity:1; }
+input[type=checkbox] { accent-color:var(--blue); margin:0; }
+input[aria-invalid=true] { border-color:var(--danger); }
+.header {
+  min-height:68px; background:#142439; color:var(--paper); padding:12px 24px;
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+}
+.brand-mark { width:31px; height:30px; display:grid; place-items:center; background:#c9dcf7; color:#142439; border-radius:var(--radius); font:900 22px/1 var(--mono); }
+.brand { font-size:17px; font-weight:740; white-space:nowrap; }
+.header .spacer { flex:1; }
+.header-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.header-actions button { white-space:nowrap; }
+.header-actions button.primary { background:#c9dcf7; border-color:#c9dcf7; color:#142439; }
+.header-actions button.primary:not(:disabled):hover,
+.header-actions button.primary:not(:disabled):active { background:#a8c7f0; border-color:#a8c7f0; }
+.header-actions button:disabled { color:#bfcee1; background:#263b55; border-color:#58708e; }
+.header :focus-visible { outline-color:#c9dcf7; }
+#source { font:11px var(--mono); color:#bfcee1; letter-spacing:.06em; }
+main { padding:21px 24px; max-width:1900px; margin:auto; }
+.route { display:flex; align-items:end; gap:20px; justify-content:space-between; padding:0 0 16px; }
+h1,h2,p { margin:0; }
+h1 { font-size:clamp(18px,2.2vw,27px); font-weight:750; letter-spacing:-.02em; }
+#summary { color:var(--quiet); margin-top:4px; font-size:12px; }
+#diagram { max-width:38%; }
+.workspace { display:grid; grid-template-columns:minmax(0,1fr) 296px; gap:14px; }
+.panel { background:var(--paper); border:1px solid var(--border); border-radius:var(--panel-radius); min-width:0; box-shadow:var(--shadow); }
+.controls { padding:10px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--border); }
+.controls .group { display:flex; align-items:center; gap:4px; }
+.controls .gap { flex:1; }
+#period { color:#344e72; font:11px var(--mono); white-space:nowrap; }
+#frame { height:clamp(348px,calc(100dvh - 308px),680px); position:relative; overflow:hidden; background:var(--canvas); }
+#graph,#labels { width:100%; height:100%; position:absolute; inset:0; }
+canvas { touch-action:none; cursor:grab; }
+canvas.dragging { cursor:grabbing; }
+#labels { pointer-events:none; overflow:hidden; }
+.label { position:absolute; white-space:nowrap; }
+.axis { font:11px var(--mono); color:#526780; }
+.station { font-size:12px; font-weight:550; }
+.station.major { font-weight:760; }
+.train-label { font:700 10px var(--mono); padding:2px 4px; background:#f9fbfdeb; border-radius:2px; }
+.marker-label { font:700 10px var(--mono); padding:2px 4px; background:#e9f0fd; border-radius:3px; }
+.annotation { font-size:10px; font-weight:650; padding:0 3px; background:#f9fbfdef; border-radius:2px; }
+.annotation.before { transform:translateX(-100%); }
+.annotation.turn { transform:translate(-50%,-50%); }
+.turn-detail button { padding:2px 5px; font:11px var(--mono); }
+.timeline { display:flex; align-items:center; gap:12px; margin:0 12px; padding:9px 1px; border-bottom:1px solid #edf1f4; }
+.timeline input { min-width:0; flex:1; accent-color:var(--blue); }
+.timeline span { font:11px var(--mono); color:var(--quiet); }
+.legend { display:flex; flex-wrap:wrap; gap:5px 14px; padding:10px 13px; min-height:42px; color:var(--quiet); font-size:11px; }
+.legend span { display:inline-flex; align-items:center; gap:5px; }
+.swatch { width:13px; height:2px; background:var(--swatch); }
+.swatch.dashed { background:repeating-linear-gradient(90deg,var(--swatch) 0 4px,transparent 4px 7px); }
+.mark-key { display:flex; flex-wrap:wrap; gap:5px 13px; padding:0 13px 10px; color:var(--quiet); font:11px var(--mono); }
+.mark-key[hidden] { display:none; }
+.side { align-self:start; overflow:hidden; }
+.side-head { padding:13px 14px 12px; border-bottom:1px solid var(--border); }
+.side-head h2 { font-size:14px; margin-bottom:8px; }
+#search { width:100%; }
+#matches { display:flex; gap:5px; flex-wrap:wrap; }
+#matches:not(:empty) { margin-top:6px; }
+#matches button { padding:3px 6px; font:11px var(--mono); }
+#details { min-height:150px; }
+.train-head { padding:12px 14px; border-bottom:1px solid var(--border); }
+.train-head strong { font:750 24px var(--mono); }
+.train-head p { color:var(--quiet); font-size:12px; margin-top:4px; overflow-wrap:anywhere; }
+.table-scroll { max-height:475px; overflow:auto; }
+[hidden] { display:none !important; }
+.view-switch { display:flex; gap:5px; margin-bottom:10px; }
+.operations { overflow:hidden; }
+.operations .controls h2 { font-size:14px; margin-right:auto; }
+.operation-scroll { overflow:auto; }
+.operation-chart { min-width:800px; padding:0 12px 9px; }
+.operation-axis,.operation-row { display:grid; grid-template-columns:116px minmax(0,1fr); }
+.operation-axis { color:var(--quiet); font:11px var(--mono); }
+.operation-axis > span { padding:10px 7px; }
+.operation-scale,.operation-lane { position:relative; }
+.operation-tick { position:absolute; top:9px; transform:translateX(4px); white-space:nowrap; }
+.operation-row { border-top:1px solid var(--border); }
+.operation-row > button { border:0; border-radius:0; text-align:left; font-weight:700; padding:8px 7px; overflow-wrap:anywhere; }
+.operation-row > button small { display:block; font-size:10px; font-weight:400; color:var(--quiet); }
+.operation-lane { background:repeating-linear-gradient(to right,#e1e8f0 0 1px,transparent 1px var(--hour)); min-height:36px; }
+.operation-bar { position:absolute; height:19px; min-height:0; min-width:3px; padding:0 2px; border:none; background:var(--bar); color:white; border-radius:3px; font:700 10px var(--mono); white-space:nowrap; overflow:hidden; text-overflow:clip; }
+.operation-bar:not(:disabled):is(:hover,:active) { background:var(--bar); filter:brightness(.82); z-index:2; }
+.operation-event { width:10px; height:10px; padding:0; border:1px solid white; transform:translate(-50%,4px) rotate(45deg); }
+.operation-detail { border-top:1px solid var(--border); }
+.operation-heading { padding:12px 14px 8px; font-size:14px; }
+.operation-detail table { min-width:615px; font-size:12px; }
+.operation-detail button { padding:2px 6px; font-family:var(--mono); }
+.operation-detail th { position:static; }
+.operation-table-toolbar { display:flex; align-items:center; gap:6px; padding-right:12px; }
+.operation-table-toolbar h2 { margin-right:auto; }
+.operation-table-scroll { max-height:min(42vh, 340px); overflow:auto; scroll-padding-top:38px; }
+.operation-table-scroll th { position:sticky; }
+.operation-table-scroll tr[data-selected="true"] td { background:#e9f0fd; }
+#operation-viewport { cursor:grab; touch-action:pan-y; max-height:55vh; }
+#operation-viewport.dragging, canvas.dragging { cursor:grabbing; user-select:none; }
+#operation-action-dialog [data-action-error] { color:var(--danger); }
+@media(max-width:740px) { .operation-chart { min-width:660px; } }
+table { border-collapse:collapse; width:100%; font-size:11px; }
+th,td { padding:8px 6px; border-bottom:1px solid var(--border); text-align:left; }
+th { position:sticky; top:0; z-index:1; background:var(--surface); color:var(--quiet); font-weight:650; }
+th:first-child,td:first-child { padding-left:14px; }
+th:last-child,td:last-child { padding-right:11px; }
+td.time { font-family:var(--mono); white-space:nowrap; }
+td.pass { color:var(--quiet); }
+.empty { padding:17px 14px; color:var(--quiet); font-size:13px; }
+#message { margin-top:9px; font-size:12px; color:var(--danger); }
+#message:empty { display:none; }
+@media(max-width:1000px) { .workspace { grid-template-columns:minmax(0,1fr) 258px; gap:10px; } main { padding:15px; } }
+@media(max-width:740px) { .workspace { grid-template-columns:1fr; } .header { padding:10px 12px; } main { padding:10px; } #frame { height:425px; } .controls { padding:8px; } }
+
+#route-picker, #operation-editor { padding:12px; }
+#task-list { padding:16px; }
+#task-list table { margin-top:12px; }
+#route-picker {
+  margin-bottom:12px; background:var(--paper); border:1px solid var(--border);
+  border-radius:var(--panel-radius); box-shadow:var(--shadow);
+}
+#route-picker:not([hidden]), .editor-fields { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+#run-editor > .editor-fields, #run-editor > .editor-note { padding:12px; }
+#run-editor > .editor-note > .editor-fields { margin-bottom:8px; }
+.editor-field { display:grid; gap:4px; min-width:0; font-size:13px; }
+.editor-fields input, .editor-field input { max-width:20em; }
+.editor-note { color:var(--quiet); font-size:13px; padding:8px 0; }
+.editor-note:empty { display:none; }
+#operation-editor fieldset {
+  margin:12px 0; min-width:0; padding:12px; background:var(--surface);
+  border:1px solid var(--border); border-radius:var(--panel-radius);
+}
+#operation-editor fieldset fieldset { background:var(--paper); border-radius:var(--radius); }
+#operation-editor legend { padding:0 4px; font-weight:650; }
+#operation-editor ol { display:grid; gap:6px; padding-left:24px; }
+#operation-editor li button { margin-left:6px; }
+.operation-bar[aria-pressed="true"] { outline:2px solid var(--blue); outline-offset:2px; z-index:2; }
+#operation-tools { margin:0 12px 10px; }
+#operation-tools summary, #operation-editor summary { cursor:pointer; }
+#operation-tools .editor-fields { padding-top:8px; }
+#operation-editor:empty, #operation-tools:empty { display:none; }
+#message:not(:empty) {
+  white-space:pre-line; position:sticky; bottom:8px; padding:8px 12px; background:var(--paper);
+  border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); z-index:2;
+}
+dialog {
+  width:min(620px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:16px;
+  background:var(--paper); color:var(--ink); border:1px solid var(--border);
+  border-radius:var(--panel-radius); box-shadow:0 16px 48px #14243933;
+}
+dialog::backdrop { background:#14243966; }
+dialog h2 { font-size:18px; }
+#add-train-dialog, #delete-train-dialog { width:min(360px,calc(100vw - 32px)); }
+#batch-train-form .editor-fields { margin-top:12px; }
+#batch-preview { margin-top:10px; }
+#batch-preview.batch-error, #add-train-path-error { color:var(--danger); }
+#delete-train-list { max-height:35vh; overflow:auto; padding-left:24px; }
+#add-train-time { margin:8px 0 12px; color:var(--quiet); }
+#add-train-number { max-width:none; width:100%; }
+.dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; margin-top:16px; }
+.dialog-actions .editor-note { margin-right:auto; padding:0; }
+.paste-table { max-height:45vh; overflow:auto; margin:12px 0; }
+.paste-offset { margin-top:12px; width:fit-content; }
+.paste-table input { width:100%; min-width:80px; }
+.paste-error { display:block; color:var(--danger); font-size:12px; margin-top:3px; }
+@media(max-width:410px) {
+  .header #source { display:none; }
+  .header-actions { flex-basis:100%; }
+  .header-actions button { flex:1; }
+  dialog { padding:12px; }
+}
+#auto-assign-dialog { width:min(790px,calc(100vw - 32px)); }
+#auto-assign-routes { display:flex; flex-wrap:wrap; gap:8px 16px; margin:12px 0; border:1px solid var(--border); border-radius:var(--radius); }
+.auto-assign-choice { display:flex; align-items:center; gap:6px; }
+#auto-assign-results { display:grid; gap:10px; margin-top:8px; }
+#auto-assign-results fieldset { min-width:0; border:1px solid var(--border); border-radius:var(--radius); }
+#auto-assign-results legend { overflow-wrap:anywhere; max-width:100%; }
+#auto-assign-results input { width:10em; }
+.workspace-status { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--quiet); margin-top:6px; }
+#workspace-state[data-state=connected] { color:#126a60; }
+#workspace-state[data-state=warning] { color:var(--danger); }
+.route-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+#diagram { max-width:min(260px,100%); }
+@media(max-width:740px) {
+  .route { align-items:stretch; flex-direction:column; gap:10px; }
+  .route-actions { justify-content:flex-start; }
+}
+
+#occupancy-view {
+  --board-ink:#172c43;
+  --board-muted:#536980;
+  --board-rule:#dce6ee;
+  --board-conflict:#b02643;
+  --board-station-width:120px;
+  --board-track-width:88px;
+  --board-gutter:28px;
+  --board-min-plot:425px;
+  overflow:hidden;
+  color:var(--board-ink);
+}
+.occupancy-controls, .occupancy-key, .occupancy-editor {
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px;
+}
+.occupancy-field { display:flex; align-items:center; gap:8px; font-weight:600; }
+.occupancy-field select { max-width:min(220px, 62vw); }
+.occupancy-controls {
+  justify-content:space-between; padding:10px 22px; background:#f6f9fc; border-bottom:1px solid var(--board-rule);
+}
+.occupancy-period-control { display:flex; align-items:center; gap:8px; }
+.occupancy-period-control button { min-width:32px; font-size:18px; line-height:1; }
+#occupancy-period { min-width:116px; text-align:center; font:600 13px var(--mono); }
+.occupancy-scroll, .occupancy-diagram-viewport { overflow:auto; scrollbar-gutter:stable; }
+.occupancy-scroll { max-height:clamp(240px, 38vh, 560px); }
+.occupancy-diagram-viewport { max-height:clamp(128px, 26vh, 300px); border-bottom:2px solid #adc2d4; }
+.occupancy-timeline {
+  min-width:calc(var(--board-station-width) + var(--board-track-width) + var(--board-gutter) + var(--board-min-plot));
+}
+.occupancy-diagram {
+  display:grid; grid-template-columns:calc(var(--board-station-width) + var(--board-track-width)) minmax(0,1fr);
+  background:#f7fbfc;
+}
+.occupancy-diagram-labels {
+  position:sticky; left:0; z-index:1; background:#edf3f8; border-right:1px solid #cfdde8;
+}
+.occupancy-diagram-labels span {
+  position:absolute; left:10px; right:8px; transform:translateY(-50%); overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; color:var(--board-muted); font-size:11px;
+}
+#occupancy-diagram {
+  display:block; width:calc(100% - var(--board-gutter)); cursor:grab; touch-action:pan-y; user-select:none;
+}
+#occupancy-diagram[data-hit="true"] { cursor:pointer; }
+#occupancy-diagram[data-panning="true"], .occupancy-scale:active { cursor:grabbing; }
+.occupancy-scale { cursor:grab; touch-action:pan-y; user-select:none; }
+
+.occupancy-axis, .occupancy-row { display:grid; grid-template-columns:var(--board-track-width) minmax(0, 1fr); }
+.occupancy-axis {
+  grid-template-columns:calc(var(--board-station-width) + var(--board-track-width)) minmax(0, 1fr);
+  position:sticky; top:0; z-index:5; background:#e8eff6; box-shadow:0 1px 0 #b6c9da;
+}
+.occupancy-axis .occupancy-axis-headings {
+  display:grid; grid-template-columns:var(--board-station-width) var(--board-track-width);
+  left:0; padding:0;
+}
+.occupancy-axis-headings span { padding-left:10px; }
+.occupancy-station-group {
+  display:grid; grid-template-columns:var(--board-station-width) minmax(0, 1fr);
+  border-top:2px solid #bdcfdd;
+}
+.occupancy-station-group:nth-child(2) { border-top:0; }
+.occupancy-station-heading {
+  grid-column:1; position:sticky; left:0; z-index:4; min-width:0;
+  background:#dae7f1; border-right:1px solid #bed0df;
+}
+.occupancy-station-name {
+  position:sticky; top:34px; margin:0; padding:9px 10px; font-size:13px; line-height:1.3; overflow-wrap:anywhere;
+}
+.occupancy-platforms { grid-column:2; min-width:0; }
+.occupancy-empty { margin:0; padding:18px; color:var(--board-muted); }
+
+.occupancy-scale, .occupancy-lane { position:relative; margin-right:var(--board-gutter); }
+.occupancy-scale { height:34px; }
+.occupancy-scale span {
+  position:absolute; top:10px; transform:translateX(-50%); font:11px var(--mono); color:var(--board-muted);
+}
+.occupancy-scale span[data-edge="true"] { transform:none; }
+.occupancy-scale span[data-hour="true"] { font-weight:700; color:var(--board-ink); }
+.occupancy-track {
+  display:flex; align-items:center; position:sticky; left:var(--board-station-width); z-index:3; padding:4px 8px 4px 10px;
+  background:#edf3f8; border-right:1px solid #cfdde8; overflow-wrap:anywhere;
+}
+.occupancy-axis .occupancy-track { background:#e8eff6; color:var(--board-muted); }
+.occupancy-track-name { font-weight:700; line-height:1.25; }
+.occupancy-row { min-height:37px; border-top:1px solid var(--board-rule); }
+.occupancy-row:first-child { border-top:0; }
+.occupancy-row:focus { outline:2px solid var(--board-conflict); outline-offset:-2px; }
+.occupancy-row:nth-child(odd) { background:#f8fafc; }
+.occupancy-row[data-bypass="true"] .occupancy-track { color:var(--board-muted); }
+.occupancy-lane {
+  min-height:36px;
+  background-image:linear-gradient(90deg,#c9d8e5 1px,transparent 1px),linear-gradient(90deg,#e4ecf4 1px,transparent 1px);
+  background-size:var(--tick-width) 100%, var(--subtick-width) 100%;
+}
+.occupancy-lane[data-target="single"] { background-color:#e0f4ed; box-shadow:inset 3px 0 #20856f; cursor:pointer; }
+.occupancy-lane[data-target="paired"] { background-color:#fff1c7; box-shadow:inset 3px 0 #b28017; cursor:pointer; }
+.occupancy-lane[data-target="pending"] { background-color:#f0f5f8; }
+.occupancy-lane[data-hover="true"] { background-color:#c7ebde; outline:2px solid #20856f; outline-offset:-2px; }
+.occupancy-lane[data-target="paired"][data-hover="true"] { background-color:#ffe49a; outline-color:#a66d12; }
+.occupancy-mark {
+  --mark-border:var(--train-color, var(--board-muted));
+  --mark-ink:var(--mark-border);
+  --mark-fill:white;
+}
+.occupancy-mark[data-kind="Stop"] { --mark-ink:white; --mark-fill:var(--mark-border); }
+.occupancy-block {
+  position:absolute; z-index:2; padding:0; left:var(--start); width:var(--duration);
+  min-height:0; height:18px; border:0; border-radius:2px; background:transparent;
+  color:var(--mark-ink); text-align:left; font:600 11px var(--mono);
+}
+.occupancy-block::before { content:""; position:absolute; inset:-3px -5px; }
+.occupancy-block[data-join-start="true"]::before { inset-inline-start:0; }
+.occupancy-block[data-join-end="true"]::before { inset-inline-end:0; }
+.occupancy-block-fill {
+  position:absolute; inset:0; min-width:2px; overflow:hidden; white-space:nowrap; border-radius:2px;
+  border:1px solid var(--mark-border); background:var(--mark-fill); color:var(--mark-ink); pointer-events:none;
+}
+.occupancy-block-fill:not(:empty) { padding:0 4px; }
+.occupancy-block[data-join-start="true"],
+.occupancy-block[data-join-start="true"] .occupancy-block-fill { border-start-start-radius:0; border-end-start-radius:0; }
+.occupancy-block[data-join-end="true"],
+.occupancy-block[data-join-end="true"] .occupancy-block-fill { border-start-end-radius:0; border-end-end-radius:0; }
+.occupancy-block[data-join-start="true"] .occupancy-block-fill { border-inline-start:0; }
+.occupancy-block[data-join-end="true"] .occupancy-block-fill { border-inline-end:0; }
+.occupancy-block[draggable="true"] { cursor:grab; }
+.occupancy-block[draggable="true"]:active { cursor:grabbing; }
+.occupancy-block[data-kind="Pass"] .occupancy-block-fill { border-style:dashed; }
+.occupancy-block[data-kind="Bypass"] .occupancy-block-fill { border-style:dotted; }
+.occupancy-block[data-conflict="true"] .occupancy-block-fill { box-shadow:0 0 0 1px var(--board-conflict); }
+#occupancy-view .occupancy-block:is(:hover, :active, [aria-pressed="true"]) { background:transparent; }
+.occupancy-block:is([aria-pressed="true"], :focus-visible) { outline:none; }
+.occupancy-block:is([aria-pressed="true"], [data-run-selected="true"], :focus-visible)::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 2px #172c43; pointer-events:none;
+}
+.occupancy-overlap {
+  position:absolute; left:var(--start); width:var(--duration); pointer-events:none;
+  inset-block:0; min-width:2px;
+  background:repeating-linear-gradient(135deg,#eab2be 0 3px,#fde9ee 3px 6px);
+}
+.occupancy-footer { display:grid; grid-template-columns:minmax(0, 1fr) minmax(270px, 34%); border-top:1px solid var(--board-rule); }
+.occupancy-key { gap:8px 15px; padding:13px 18px; color:var(--board-muted); font-size:12px; }
+.occupancy-key span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.occupancy-swatch { box-sizing:border-box; width:16px; height:11px; border:1px solid var(--mark-border); border-radius:3px; background:var(--mark-fill); }
+.occupancy-swatch[data-kind="Pass"] { border-style:dashed; }
+.occupancy-swatch[data-kind="Bypass"] { border-style:dotted; }
+.occupancy-swatch[data-conflict="true"] { border-color:var(--board-conflict); background:repeating-linear-gradient(135deg,#eab2be 0 2px,#fde9ee 2px 4px); }
+.occupancy-notice { padding:0 18px 14px; color:var(--board-muted); font-size:12px; }
+#occupancy-feedback { margin:4px 0 0; color:var(--board-ink); }
+#occupancy-feedback:empty { display:none; }
+.occupancy-editor { padding:12px 18px; background:#eef4f8; border-top:1px solid var(--board-rule); }
+.occupancy-editor:empty { display:none; }
+.occupancy-issues { padding:13px 15px; background:#f7f9fc; border-left:1px solid var(--board-rule); }
+#occupancy-issue-count { margin:0; font-size:13px; }
+.occupancy-issues[data-conflicts="true"] #occupancy-issue-count { color:#9f2240; }
+.occupancy-issues ul { display:grid; gap:4px; margin:8px 0 0; padding:0; list-style:none; max-height:155px; overflow:auto; }
+.occupancy-issues ul:empty { display:none; }
+.occupancy-issues button {
+  display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:2px 10px;
+  width:100%; text-align:left; border-left:3px solid #c24860;
+}
+.occupancy-issue-trains { min-width:0; overflow-wrap:anywhere; }
+.occupancy-issue-platform { grid-column:1; color:var(--board-muted); font-size:11px; font-weight:400; }
+.occupancy-issue-time { grid-area:1 / 2 / span 2; font:10px var(--mono); color:#91213b; }
+
+@media (max-width:700px) {
+  #occupancy-view { --board-station-width:78px; --board-track-width:62px; }
+  .occupancy-controls { padding-inline:12px; }
+  .occupancy-track { padding-left:9px; }
+  .occupancy-footer { grid-template-columns:1fr; }
+  .occupancy-issues { border-left:0; border-top:1px solid var(--board-rule); }
+}
+</style>
+</head>
+<body>
+<header class="header"><div class="brand-mark" aria-hidden="true">╱</div><div class="brand">列车运行图</div><div class="spacer"></div><span id="source"></span><div class="header-actions"><button id="discard-timetable" type="button" disabled>放弃修改</button><button id="save-timetable" class="primary" disabled>保存任务</button><button id="export-timetable" disabled>下载运行图 JSON</button></div></header>
+<main>
+  <div class="route">
+    <div><h1 id="route-name"></h1><p id="summary"></p>
+      <div class="workspace-status"><span id="workspace-state" role="status">正在读取游戏数据</span><span id="draft-state"></span><span id="real-clock"></span></div>
+    </div>
+    <div class="route-actions">
+      <select id="diagram" aria-label="切换区段"></select>
+      <button id="clear-section" type="button" class="danger" disabled>清空当前区段</button>
+    </div>
+  </div>
+  <nav class="view-switch" aria-label="工作区视图"><button id="show-graph" aria-controls="graph-view" aria-pressed="true">运行图</button><button id="show-operations" aria-controls="operations-view" aria-pressed="false">运用表</button><button id="show-occupancy" aria-controls="occupancy-view" aria-pressed="false">站台占用</button></nav>
+  <div id="route-picker" hidden></div>
+  <div class="workspace" id="graph-view">
+    <section class="panel" aria-label="运行图">
+      <div class="controls">
+        <div class="group" id="directions" aria-label="运行方向">
+          <button data-dir="all" aria-pressed="true">全部</button><button data-dir="0" aria-pressed="false">下行</button><button data-dir="1" aria-pressed="false">上行</button>
+        </div>
+        <div class="group"><button id="zoom-out" aria-label="缩小">−</button><button id="zoom-in" aria-label="放大">＋</button><button id="fit">全天</button></div>
+        <select id="spacing" aria-label="纵轴站距" title="基准运行时分优先使用线路设定，缺项取基准图中相邻停站列车区间用时的中位数"><option value="runtime">按运行时分</option><option value="equal">车站等距</option></select>
+        <button id="marks" aria-pressed="true" title="切换秒记号、停站与通过点、折返及车辆作业">图上记号</button>
+        <span class="gap"></span><output id="period"></output>
+      </div>
+      <div id="frame"><canvas id="graph" tabindex="0" aria-label="列车运行图，拖动平移，滚轮缩放。按住 Shift 点击可多选班次。"></canvas><div id="labels" aria-hidden="true"></div></div>
+      <div class="timeline"><span id="day-start"></span><input id="pan" aria-label="移动可见时段" type="range" step="60"><span id="day-end"></span></div>
+      <div class="legend" id="legend"></div>
+      <div class="mark-key" id="mark-key"><span>│ 0 秒</span><span>│○ 15 秒</span><span>┌ 30 秒</span><span>┌○ 45 秒</span><span>● 停站</span><span>○ 通过</span><span style="color:#6d458d">折返</span><span style="color:#126a60">箭头指向站线 · 出库</span><span style="color:#925425">箭头离开站线 · 回库</span><span>转入 / 转出</span><span>┄ 回送</span></div>
+    </section>
+    <aside class="panel side" aria-label="单列车时刻表">
+      <div class="side-head"><h2>单列车时刻表</h2><input id="search" type="search" placeholder="查找车次" aria-label="查找车次"><div id="matches"></div></div>
+      <div id="details"><div id="run-summary"></div><div id="run-editor"></div></div>
+    </aside>
+  </div>
+  <section class="panel operations" id="operations-view" aria-label="运用表" hidden>
+    <div class="controls"><h2 id="operation-count">车辆运用</h2><select id="operation-choice" aria-label="选择运用番号"></select><div class="group"><button id="operation-zoom-out" aria-label="缩小运用图">−</button><button id="operation-zoom-in" aria-label="放大运用图">＋</button><button id="operation-fit">全天</button></div></div>
+    <div class="operation-scroll" id="operation-viewport" tabindex="0" aria-label="运用时间轴"><div id="operation-chart" class="operation-chart"></div></div>
+    <div class="operation-detail operation-scroll" id="operation-detail"></div>
+    <div id="operation-editor"></div>
+    <details id="operation-tools"></details>
+  </section>
+  <section class="panel" id="occupancy-view" aria-labelledby="show-occupancy" hidden>
+    <div class="occupancy-controls">
+      <div class="occupancy-period-control">
+        <button id="occupancy-prev" aria-label="上一时段">‹</button>
+        <output id="occupancy-period"></output>
+        <button id="occupancy-next" aria-label="下一时段">›</button>
+      </div>
+      <label class="occupancy-field">跳至车站 <select id="occupancy-station"></select></label>
+      <div class="group" aria-label="缩放站台占用图"><button id="occupancy-zoom-out" aria-label="缩小">−</button><button id="occupancy-zoom-in" aria-label="放大">＋</button><button id="occupancy-fit">全天</button></div>
+    </div>
+    <div class="occupancy-diagram-viewport" id="occupancy-diagram-viewport">
+      <div class="occupancy-timeline occupancy-diagram">
+        <div class="occupancy-diagram-labels" id="occupancy-diagram-labels" aria-hidden="true"></div>
+        <canvas id="occupancy-diagram" tabindex="0" aria-label="简化运行图。滚轮缩放，拖动平移，点击选择车次，按住 Shift 多选，双击或回车打开完整运行图。"></canvas>
+      </div>
+    </div>
+    <div class="occupancy-scroll" id="occupancy-viewport" tabindex="0" aria-label="全线站台占用时间轴"><div id="occupancy-timeline" class="occupancy-timeline"></div></div>
+    <div class="occupancy-footer">
+      <div>
+        <div class="occupancy-key" aria-label="站台占用图例">
+          <span><i class="occupancy-mark occupancy-swatch" data-kind="Stop" aria-hidden="true"></i>停站</span>
+          <span><i class="occupancy-mark occupancy-swatch" data-kind="Pass" aria-hidden="true"></i>通过</span>
+          <span>改站台：绿色单程，黄色两程一起</span>
+          <span><i class="occupancy-mark occupancy-swatch" data-kind="Bypass" aria-hidden="true"></i>无站台通过</span>
+          <span><i class="occupancy-mark occupancy-swatch" data-conflict="true" aria-hidden="true"></i>同站台重叠</span>
+        </div>
+        <div class="occupancy-notice">
+          点击选中车次，Shift 多选，可用系统快捷键复制和粘贴。双击运行线打开完整运行图，拖动占用块可更换站台。
+          <p id="occupancy-feedback" role="status"></p>
+        </div>
+        <div id="occupancy-editor" class="occupancy-editor"></div>
+      </div>
+      <div class="occupancy-issues" id="occupancy-issues"><h3 id="occupancy-issue-count"></h3><ul id="occupancy-conflicts"></ul></div>
+    </div>
+  </section>
+  <dialog id="operation-action-dialog"></dialog>
+  <p id="message" role="status"></p>
+  <section class="panel" id="task-list" hidden aria-label="运行图任务">
+    <h1>运行图任务</h1>
+    <p id="task-list-status" class="editor-note">正在读取任务…</p>
+    <div class="operation-scroll"><table><thead><tr><th>线路</th><th>班次数</th><th>运用数</th><th>状态</th><th>保存时间</th><th>操作</th></tr></thead><tbody id="task-list-rows"></tbody></table></div>
+  </section>
+</main>
+<dialog id="saved-task-dialog" aria-labelledby="saved-task-title">
+  <form method="dialog">
+    <h2 id="saved-task-title">选择要加载的运行图</h2>
+    <div class="dialog-actions">
+      <button type="submit" value="server">加载服务器正式运行图</button>
+      <button type="submit" value="draft" class="primary" autofocus>恢复本地缓存</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="discard-timetable-dialog" aria-labelledby="discard-timetable-title">
+  <form id="discard-timetable-form">
+    <h2 id="discard-timetable-title">放弃修改</h2>
+    <p class="editor-note">清除当前范围的本地缓存，并重新加载服务器正式运行图。</p>
+    <p id="discard-timetable-error" class="editor-note" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-discard-timetable" autofocus>取消</button>
+      <button type="submit" class="danger">确认放弃</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="add-train-dialog" aria-labelledby="add-train-title">
+  <form id="add-train-form">
+    <h2 id="add-train-title">添加班次</h2>
+    <p id="add-train-time"></p>
+    <p id="add-train-path-error" class="batch-error" role="alert"></p>
+    <label class="editor-field">车次<input id="add-train-number" required autofocus maxlength="80" placeholder="例如 L101"></label>
+    <label class="editor-field">预设加速度（m/s²）
+      <input id="add-train-acceleration" type="number" min="0.4" max="20" step="0.01">
+    </label>
+    <div class="dialog-actions">
+      <button id="cancel-add-train" type="button">取消</button>
+      <button type="submit" class="primary">添加</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="batch-train-dialog" aria-labelledby="batch-train-title">
+  <form id="batch-train-form">
+    <h2 id="batch-train-title">批量放置</h2>
+    <p id="batch-train-route" class="editor-note"></p>
+    <div class="editor-fields">
+      <label class="editor-field">发车时刻表达式
+        <input id="batch-departures" value="08:00:00+5*00:05:00" maxlength="80" spellcheck="false" autofocus>
+      </label>
+      <label class="editor-field">车次号规则
+        <input id="batch-train-number" value="Lxxx" maxlength="80" spellcheck="false">
+      </label>
+      <label class="editor-field">预设加速度（m/s²）
+        <input id="batch-train-acceleration" type="number" min="0.4" max="20" step="0.01">
+      </label>
+    </div>
+    <p id="batch-preview" class="editor-note" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-batch-train">取消</button>
+      <button type="submit" class="primary">添加班次</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="delete-train-dialog" aria-labelledby="delete-train-title">
+  <form id="delete-train-form">
+    <h2 id="delete-train-title">删除车次</h2>
+    <p id="delete-train-note" class="editor-note"></p>
+    <ul id="delete-train-list"></ul>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-delete-train" autofocus>取消</button>
+      <button type="submit" class="danger">确认删除</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="paste-trains-dialog" aria-labelledby="paste-trains-title">
+  <form id="paste-trains-form">
+    <h2 id="paste-trains-title">粘贴班次</h2>
+    <label class="editor-field paste-offset">时刻偏移（分钟）<input id="paste-offset" type="number" step="1" required></label>
+    <div class="paste-table">
+      <table><thead><tr><th>原车次号</th><th>新首站时刻</th><th>新车次号</th></tr></thead>
+      <tbody id="paste-trains-rows"></tbody></table>
+    </div>
+    <p id="paste-status" class="editor-note" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-paste-trains">取消</button>
+      <button type="submit" class="primary">确认粘贴</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="auto-assign-dialog" aria-labelledby="auto-assign-title">
+  <form id="auto-assign-form">
+    <h2 id="auto-assign-title">自动分配列车</h2>
+    <fieldset id="auto-assign-routes"></fieldset>
+    <div class="editor-fields">
+      <label class="editor-field">同站最短接续时间（秒）
+        <input id="auto-assign-turnaround" type="number" min="0" max="86400" step="1" value="0" required>
+      </label>
+      <label class="editor-field">预览侧线
+        <select id="auto-assign-preview-siding"></select>
+      </label>
+      <button id="auto-assign-preview" type="button">预览分配</button>
+    </div>
+    <p id="auto-assign-status" class="editor-note" role="status"></p>
+    <div id="auto-assign-results"></div>
+    <div class="dialog-actions">
+      <button id="cancel-auto-assign" type="button">取消</button>
+      <button id="auto-assign-commit" type="submit" class="primary" disabled>创建运用</button>
+    </div>
+  </form>
+</dialog>
+<script>
+const typeColors = ['#385682', '#087d72', '#a85f18', '#a13458', '#72788c', '#6d519b'];
+const pad = value => String(value).padStart(2, '0');
+function clock(seconds, withSeconds = true) {
+  if (seconds == null) return '—';
+  const text = pad(Math.floor(seconds / 3600)) + ':' + pad(Math.floor(seconds / 60) % 60);
+  return withSeconds ? text + ':' + pad(seconds % 60) : text;
+}
+
+function normalize(project) {
+  if (!project.stations.length || !project.diagrams.length) throw Error('文件中没有可显示的线路或运行图。');
+  const start = Number.isFinite(project.start) ? Math.max(0, project.start) : 4 * 3600;
+  const maxTime = 3 * 86400;
+  for (const diagram of project.diagrams) {
+    diagram.trains = diagram.trains.filter(train => !train.canceled && train.stops.some(stop =>
+      Number.isFinite(stop.arrive) || Number.isFinite(stop.depart))).map(train => {
+      let last = start;
+      const stops = project.stations.map((_, stationIndex) => {
+        const stop = train.stops[stationIndex] ?? { kind: 'Outside' };
+        const normalizeTime = value => {
+          if (!Number.isFinite(value) || value < 0 || value >= maxTime) return null;
+          while (value < last) value += 86400;
+          last = value;
+          return value < maxTime ? Math.round(value) : null;
+        };
+        return { ...stop, arrive: normalizeTime(stop.arrive), depart: normalizeTime(stop.depart), row: train.direction ? project.stations.length - 1 - stationIndex : stationIndex };
+      });
+      return { ...train, stops, number: train.number || train.name || '无车次号' };
+    });
+    diagram.turns = findTurns(diagram.trains, project.stations);
+  }
+  return { ...project, start, runtimePositions: buildRuntimePositions(project) };
+}
+
+function buildRuntimePositions(project) {
+  const reference = project.diagrams[project.referenceDiagram] ?? project.diagrams[0];
+  const intervals = project.stations.slice(0, -1).map(() => []);
+  for (const train of reference.trains) {
+    for (let index = 1; index < train.stops.length; index++) {
+      const previous = train.stops[index - 1], current = train.stops[index];
+      if (previous.kind !== 'Stop' || current.kind !== 'Stop' || previous.depart == null || current.arrive == null) continue;
+      const seconds = current.arrive - previous.depart;
+      if (seconds > 0 && seconds < 12 * 3600) {
+        intervals[Math.min(previous.row, current.row)].push(seconds);
+      }
+    }
+  }
+  const positions = [0];
+  const fallback = project.defaultInterval > 0 ? project.defaultInterval : 180;
+  intervals.forEach((samples, index) => {
+    const configured = project.stations[index].runtimeToNext;
+    samples.sort((a, b) => a - b);
+    const middle = Math.floor(samples.length / 2);
+    const median = samples.length ?
+      (samples[middle] + samples[Math.floor((samples.length - 1) / 2)]) / 2 : fallback;
+    positions.push(positions.at(-1) + (configured > 0 ? configured : median));
+  });
+  return positions;
+}
+
+function buildOperationRows(diagram) {
+  const rows = new Map();
+  const getRow = number => {
+    if (!rows.has(number)) rows.set(number, { number, entries: [] });
+    return rows.get(number);
+  };
+  for (const shift of diagram.operationShifts ?? []) {
+    if (shift.number) Object.assign(getRow(shift.number), shift);
+  }
+
+  for (const train of diagram.trains) {
+    const timed = train.stops.map((stop, index) => ({ ...stop, index }))
+      .filter(stop => stop.arrive != null || stop.depart != null);
+    if (!timed.length) continue;
+    const first = timed[0], last = timed.at(-1);
+    const changes = (train.operationChanges ?? []).filter(([, numbers]) => Array.isArray(numbers))
+      .sort(([a], [b]) => a - b);
+    const active = new Map();
+    const segments = [];
+    const finish = (number, start, end) => {
+      const from = start.depart ?? start.arrive;
+      const to = end.arrive ?? end.depart;
+      if (from == null || to == null || to <= from) return;
+      const entry = { train, start: from, end: to, from: start.row, to: end.row };
+      getRow(number).entries.push(entry);
+      segments.push({ number, first: start.index, last: end.index });
+    };
+    if (!changes.length || changes[0][0] > first.index) {
+      for (const number of train.operations) active.set(number, first);
+    }
+    for (const [index, numbers] of changes) {
+      const station = timed.find(stop => stop.index >= index);
+      if (!station) break;
+      for (const [number, start] of active) {
+        if (numbers.includes(number)) continue;
+        finish(number, start, station);
+        active.delete(number);
+      }
+      for (const number of numbers) if (number && !active.has(number)) active.set(number, station);
+    }
+    for (const [number, start] of active) finish(number, start, last);
+
+    for (const note of train.annotations ?? []) {
+      if (!note.depot) continue;
+      const stop = train.stops[note.index];
+      const anchor = note.depot === 'out' ? stop?.depart ?? stop?.arrive : stop?.arrive ?? stop?.depart;
+      if (anchor == null) continue;
+      const time = note.time ?? anchor;
+      const numbers = note.operations?.length ? note.operations :
+        segments.filter(segment => note.index >= segment.first && note.index <= segment.last).map(segment => segment.number);
+      for (const number of new Set(numbers)) {
+        getRow(number).entries.push({ train, start: time, end: time, from: stop.row, event: note.text, depot: note.depot });
+      }
+    }
+  }
+
+  for (const row of rows.values()) row.entries.sort((a, b) => a.start - b.start || a.end - b.end);
+  return [...rows.values()].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+}
+
+let operationRows = [];
+let operationTrain = null;
+
+function showView(operations, occupancy = false) {
+  $('graph-view').hidden = operations || occupancy;
+  $('operations-view').hidden = !operations;
+  $('occupancy-view').hidden = !occupancy;
+  $('show-graph').setAttribute('aria-pressed', String(!operations && !occupancy));
+  $('show-operations').setAttribute('aria-pressed', String(operations));
+  $('show-occupancy').setAttribute('aria-pressed', String(occupancy));
+  if (!operations && !occupancy) queueRender();
+}
+
+function operationTrainKey(train) {
+  return JSON.stringify([train.id ?? train.number, train.direction, train.startRow, train.endRow]);
+}
+
+function selectOperationTrain(row, train) {
+  $('operation-choice').value = row.number;
+  operationTrain = train ? operationTrainKey(train) : null;
+  renderOperationDetail();
+  if (train) {
+    const entry = $('operation-detail').querySelector('tr[data-selected="true"][data-duty]')
+      ?? $('operation-detail').querySelector('tr[data-selected="true"]');
+    entry?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function renderOperations() {
+  const chart = $('operation-chart');
+  const choice = $('operation-choice');
+  const previous = choice.value;
+  operationRows = buildOperationRows(diagram);
+  $('operation-count').textContent = operationRows.length + ' 组车辆运用';
+  choice.replaceChildren(...operationRows.map(row => {
+    const option = make('option', row.number + (row.depot ? ' · ' + row.depot : ''));
+    option.value = row.number;
+    return option;
+  }));
+  choice.hidden = !operationRows.length;
+  chart.replaceChildren();
+  if (!operationRows.length) {
+    $('operation-detail').replaceChildren(make('p', '当前运行图没有运用番号。', 'empty'));
+    operationTrain = null;
+    renderOperationConfiguration();
+    return;
+  }
+  if (operationRows.some(row => row.number === previous)) choice.value = previous;
+  else operationTrain = null;
+
+  const entries = operationRows.flatMap(row => row.entries);
+  const start = Math.min(project.start, ...entries.map(entry => Math.floor(entry.start / 3600) * 3600));
+  const end = Math.max(dayEnd, ...entries.map(entry => Math.ceil(entry.end / 3600) * 3600));
+  const duration = end - start;
+  const percent = time => 100 * (time - start) / duration + '%';
+  const axis = make('div', '', 'operation-axis');
+  axis.append(make('span', '运用番号'));
+  const scale = make('div', '', 'operation-scale');
+  for (let time = start; time < end; time += 900) {
+    const tick = make('span', clock(time, false), 'operation-tick');
+    tick.dataset.step = time % 10800 === 0 ? 1 : time % 3600 === 0 ? 3 : 10;
+    tick.style.left = percent(time);
+    scale.append(tick);
+  }
+  axis.append(scale);
+  chart.append(axis);
+  for (const row of operationRows) {
+    const element = make('div', '', 'operation-row');
+    const id = make('button', row.number);
+    id.dataset.operation = row.number;
+    if (row.depot) id.append(make('small', row.depot));
+    id.onclick = () => selectOperationTrain(row);
+    const lane = make('div', '', 'operation-lane');
+    lane.style.setProperty('--hour', 100 * 3600 / duration + '%');
+    const occupied = [];
+    for (const entry of row.entries) {
+      const bar = make('button', entry.event ? '' : entry.train.number, entry.event ? 'operation-bar operation-event' : 'operation-bar');
+      const startStation = project.stations[entry.from].name;
+      const endStation = project.stations[entry.to]?.name;
+      const caption = entry.event
+        ? [entry.event, entry.train.number, startStation, clock(entry.start)].join(' · ')
+        : entry.train.number + ' · ' + startStation + ' ' + clock(entry.start) + ' → ' + endStation + ' ' + clock(entry.end);
+      bar.title = caption;
+      bar.setAttribute('aria-label', caption);
+      bar.style.left = percent(entry.start);
+      const visualEnd = Math.max(entry.end, entry.start + 180);
+      const free = occupied.findIndex(time => time <= entry.start);
+      const level = free < 0 ? occupied.length : free;
+      occupied[level] = visualEnd;
+      bar.style.top = 8 + level * 22 + 'px';
+      if (!entry.event) bar.style.width = 100 * (entry.end - entry.start) / duration + '%';
+      bar.style.setProperty('--bar', entry.event ? (entry.depot === 'out' ? '#126a60' : '#925425') : color(entry.train));
+      bar.dataset.operationNumber = row.number;
+      bar.dataset.operationTrain = operationTrainKey(entry.train);
+      bar.onclick = () => selectOperationTrain(row, entry.train);
+      lane.append(bar);
+    }
+    lane.style.minHeight = Math.max(36, 15 + occupied.length * 22) + 'px';
+    element.append(id, lane);
+    chart.append(element);
+  }
+  resizeOperationChart();
+  renderOperationDetail();
+}
+
+function renderOperationDetail() {
+  const row = operationRows.find(row => row.number === $('operation-choice').value);
+  if (!row) return;
+  const selectedEntry = row.entries.find(entry => operationTrainKey(entry.train) === operationTrain);
+  if (!selectedEntry) operationTrain = null;
+  for (const button of $('operation-chart').querySelectorAll('[data-operation]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.operation === row.number));
+  }
+  for (const bar of $('operation-chart').querySelectorAll('[data-operation-train]')) {
+    bar.setAttribute('aria-pressed', String(bar.dataset.operationNumber === row.number && bar.dataset.operationTrain === operationTrain));
+  }
+  const detail = $('operation-detail');
+  const previousScroll = detail.querySelector('.operation-table-scroll')?.scrollTop ?? 0;
+  const heading = make('h2', row.name || '运用 ' + row.number);
+  heading.className = 'operation-heading';
+  const toolbar = make('div', '', 'operation-table-toolbar');
+  toolbar.append(heading);
+  const operation = editor.operations.find(item => item.number === row.number);
+  if (operation) {
+    const add = editorButton('＋', () => openAddOperationRun(operation));
+    add.title = '添加班次';
+    add.setAttribute('aria-label', add.title);
+    toolbar.append(add, editorButton('出入库安排', () => openOperationOutings(operation)));
+  }
+  detail.replaceChildren(toolbar);
+  const entries = operation ? operationTableEntries(operation, row.entries) : row.entries;
+  if (!entries.length) {
+    detail.append(make('p', '此运用暂无担当车次。', 'empty'));
+    renderOperationConfiguration(row);
+    return;
+  }
+  const table = make('table', '');
+  const head = table.createTHead().insertRow();
+  for (const name of ['车次', '作业', '开始站', '开始时刻', '结束站', '结束时刻', ...(operation ? ['操作'] : [])]) head.append(make('th', name));
+  const body = table.createTBody();
+  for (const entry of entries) {
+    const tr = body.insertRow();
+    tr.toggleAttribute('data-duty', !entry.event);
+    const train = make('button', entry.train.number);
+    tr.dataset.selected = String(Boolean(selectedEntry && operationTrainKey(entry.train) === operationTrain));
+    train.onclick = () => showOperationRun(entry);
+    tr.insertCell().append(train);
+    for (const value of [entry.event ?? '担当', entry.fromName ?? project.stations[entry.from]?.name ?? '—', clock(entry.start),
+      entry.toName ?? project.stations[entry.to]?.name ?? '—', clock(entry.end === entry.start ? null : entry.end)]) {
+      tr.insertCell().textContent = value;
+    }
+    if (operation) appendOperationRunActions(tr.insertCell(), operation, entry);
+  }
+  const scroll = make('div', '', 'operation-table-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('aria-label', '担当车次');
+  scroll.append(table);
+  detail.append(scroll);
+  scroll.scrollTop = previousScroll;
+  renderOperationConfiguration(row, selectedEntry?.train);
+}
+
+const $ = id => document.getElementById(id);
+const canvas = $('graph');
+const overlay = $('labels');
+const message = $('message');
+const gl = canvas.getContext('webgl', { alpha: false, antialias: true });
+const colors = new Map();
+let project, diagram, direction, selected, from, span, dayEnd;
+let hits = [], frame = 0, drag;
+let showMarks = true;
+let graphics;
+
+function setupGraphics() {
+  const program = gl.createProgram();
+  const sources = [
+    [gl.VERTEX_SHADER, 'attribute vec2 position; attribute vec4 color; uniform vec2 size; varying vec4 ink; void main(){ gl_Position=vec4(position/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); ink=color; }'],
+    [gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 ink; void main(){gl_FragColor=ink;}'],
+  ];
+  for (const [kind, source] of sources) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  for (const [name, size, offset] of [['position', 2, 0], ['color', 4, 8]]) {
+    const location = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, 24, offset);
+  }
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  graphics = { size: gl.getUniformLocation(program, 'size') };
+}
+
+function rgb(hex) {
+  if (!colors.has(hex)) colors.set(hex, [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255));
+  return colors.get(hex);
+}
+
+function line(vertices, ax, ay, bx, by, width, hex, opacity = 1) {
+  const length = Math.hypot(bx - ax, by - ay);
+  if (!length) return;
+  const nx = (ay - by) * width / length / 2;
+  const ny = (bx - ax) * width / length / 2;
+  const [r, g, b] = rgb(hex);
+  for (const [x, y] of [
+    [ax + nx, ay + ny], [ax - nx, ay - ny], [bx + nx, by + ny],
+    [bx + nx, by + ny], [ax - nx, ay - ny], [bx - nx, by - ny],
+  ]) vertices.push(x, y, r, g, b, opacity);
+}
+
+function typeColor(type) {
+  return typeColors[type % typeColors.length] ?? typeColors[0];
+}
+
+function color(train) {
+  return typeColor(train.type);
+}
+
+function dashedLine(vertices, a, b, width, ink, opacity, left, right) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const length = Math.hypot(dx, dy);
+  const first = dx > 0 ? Math.max(0, (left - a[0]) * length / dx) : 0;
+  const last = dx > 0 ? Math.min(length, (right - a[0]) * length / dx) : length;
+  for (let start = Math.floor(first / 9) * 9; start < last; start += 9) {
+    const end = Math.min(start + 5, length);
+    line(vertices, a[0] + dx * start / length, a[1] + dy * start / length,
+      a[0] + dx * end / length, a[1] + dy * end / length, width, ink, opacity);
+  }
+}
+
+function ring(vertices, x, y, radius, ink, opacity) {
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, b = (i + 1) * Math.PI / 4;
+    line(vertices, x + Math.cos(a) * radius, y + Math.sin(a) * radius,
+      x + Math.cos(b) * radius, y + Math.sin(b) * radius, 1.1, ink, opacity);
+  }
+}
+
+function stopDot(vertices, x, y, ink, opacity) {
+  const [r, g, b] = rgb(ink);
+  const radius = 2.5;
+  for (let index = 0; index < 8; index++) {
+    const start = index * Math.PI / 4;
+    const end = (index + 1) * Math.PI / 4;
+    vertices.push(x, y, r, g, b, opacity,
+      x + radius * Math.cos(start), y + radius * Math.sin(start), r, g, b, opacity,
+      x + radius * Math.cos(end), y + radius * Math.sin(end), r, g, b, opacity);
+  }
+}
+
+function arrow(vertices, x, y, sign, ink, opacity) {
+  line(vertices, x - 3, y - sign * 4, x, y, 1.4, ink, opacity);
+  line(vertices, x + 3, y - sign * 4, x, y, 1.4, ink, opacity);
+}
+
+function drawSecondMark(vertices, time, [x, y], ink, opacity, size) {
+  const seconds = secondMarkTime(time) % 60;
+  if (seconds % 15) return;
+  const tip = y - size;
+  const hook = seconds >= 30 ? size * 0.6 : 0;
+  const radius = Math.max(1.3, size * 0.24);
+  line(vertices, x, y, x, tip, 1.2, ink, opacity);
+  if (hook) line(vertices, x, tip, x + hook, tip, 1.2, ink, opacity);
+  if (seconds % 30 === 15) {
+    ring(vertices, x + hook, tip - (hook ? 0 : radius), radius, ink, opacity);
+  }
+}
+
+function layout() {
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  const left = width < 450 ? 77 : 105, right = Math.max(left + 1, width - 15);
+  const top = 46, bottom = height - 26;
+  const runtime = $('spacing').value === 'runtime' ? project.runtimePositions : null;
+  const axisEnd = Math.max(1, runtime?.at(-1) ?? project.stations.length - 1);
+  return {
+    width, height, left, right, top, bottom, plotWidth: right - left,
+    x: time => left + (time - from) / span * (right - left),
+    y: row => {
+      const index = Math.floor(row);
+      const start = runtime?.[index] ?? index;
+      const distance = runtime ? (runtime[index + 1] ?? start) - start : 1;
+      return top + (start + (row - index) * distance) * (bottom - top) / axisEnd;
+    },
+  };
+}
+
+function label(parent, name, value, x, y, paint) {
+  const el = document.createElement('span');
+  el.className = 'label ' + name;
+  el.textContent = value;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  if (paint) el.style.color = paint;
+  parent.append(el);
+  return el;
+}
+
+function queueRender() {
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0;
+    render();
+  });
+}
+
+function render() {
+  if (!project || !graphics || gl.isContextLost()) return;
+  const plot = layout();
+  const { width, height, left, right, top, bottom, x, y } = plot;
+  if (!width || !height) return;
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  gl.viewport(0, 0, pixelWidth, pixelHeight);
+  gl.uniform2f(graphics.size, width, height);
+  gl.clearColor(0.976, 0.984, 0.992, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const labels = document.createDocumentFragment();
+  const vertices = [];
+  const tick = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800].find(step => step / span * plot.plotWidth >= 57) ?? 14400;
+  const minor = tick / (tick >= 3600 ? 4 : 3);
+  for (let time = Math.ceil(from / minor) * minor; time <= from + span; time += minor) {
+    const major = time % tick === 0;
+    line(vertices, x(time), 32, x(time), bottom + 12, major ? 1 : 0.7, major ? '#b9c9d9' : '#e2e9f1');
+    if (major && x(time) < right - 28) label(labels, 'axis', clock(time, false), x(time) + 3, 12);
+  }
+  project.stations.forEach((station, row) => {
+    line(vertices, left, y(row), right, y(row), station.major ? 1.35 : 0.8, station.major ? '#a6b7cb' : '#d6e1eb');
+    label(labels, station.major ? 'station major' : 'station', station.name, 10, y(row) - 9);
+  });
+  hits = [];
+  const trains = diagram.trains.filter(train => direction === 'all' || train.direction === Number(direction));
+  const labelCells = new Set();
+  const boundaryCells = new Set();
+  function drawBoundary(time, rowY, text) {
+    const px = x(dayTime(time));
+    if (px < left || px > right) return;
+    const ink = text === '出库' || text === '转入' ? '#126a60' : '#925425';
+    const key = Math.round(px / 25) + ':' + Math.round(rowY) + ':' + text;
+    if (boundaryCells.has(key)) return;
+    boundaryCells.add(key);
+    const depot = text === '出库' || text === '回库';
+    const sign = depot ? (rowY === top ? -1 : 1) : (rowY > bottom - 14 ? -1 : 1);
+    const tipY = rowY + sign * (depot ? 11 : 7);
+    line(vertices, px, rowY, px, tipY, 1.5, ink);
+    const outbound = text === '出库';
+    let labelX = px + 4;
+    let labelY = tipY - 6;
+    if (depot) {
+      const tailX = px + (outbound ? -32 : 32);
+      line(vertices, px, tipY, tailX, tipY, 1.5, ink);
+      arrow(vertices, px, outbound ? rowY : tipY, outbound ? -sign : sign, ink, 1);
+      labelX = Math.min(px, tailX) + 3;
+      labelY = tipY + (sign < 0 ? -14 : 3);
+    }
+    labelX = Math.max(left + 2, Math.min(right - 26, labelX));
+    label(labels, 'annotation boundary', text, labelX, labelY, ink);
+  }
+  if (showMarks) {
+    for (const turn of diagram.turns) {
+      const active = turn.before === selected || turn.after === selected;
+      if (!active && !trains.includes(turn.before) && !trains.includes(turn.after)) continue;
+      const { arrive: arrival, depart: departure } = turn;
+      const ax = x(dayTime(arrival)), bx = x(dayTime(departure));
+      const stationY = y(turn.row), laneY = stationY + (turn.row === 0 ? -11 : 11);
+      const ink = active ? '#6d458d' : '#7c6590', opacity = active ? 1 : 0.72;
+      line(vertices, ax, stationY, ax, laneY, 1.35, ink, opacity);
+      line(vertices, bx, laneY, bx, stationY, 1.35, ink, opacity);
+      arrow(vertices, bx, stationY - Math.sign(stationY - laneY) * 2, Math.sign(stationY - laneY), ink, opacity);
+      forEachDaySegment([arrival, laneY], [departure, laneY], (start, end) => {
+        const sx = x(start[0]), ex = x(end[0]);
+        if (sx > right || ex < left) return;
+        line(vertices, sx, laneY, ex, laneY, 1.35, ink, opacity);
+        label(labels, 'annotation turn', '折返',
+          Math.max(left + 22, Math.min(right - 24, (sx + ex) / 2)), laneY - (turn.row === 0 ? 4 : 0), ink);
+        hits.push({ start: [sx, laneY], end: [ex, laneY],
+          train: diagram.trains.includes(turn.before) ? turn.before : turn.after });
+      });
+    }
+  }
+  const addTrain = (train, active) => {
+    const ink = color(train), opacity = selected && !active ? 0.55 : 0.94;
+    const style = project.types[train.type];
+    let previous;
+    let titlePoint;
+    const missingPasses = [];
+    for (const stop of train.stops) {
+      const { arrive, depart, row } = stop;
+      const first = arrive ?? depart, last = depart ?? arrive;
+      if (first == null) {
+        if (stop.kind === 'Pass') missingPasses.push(row);
+        continue;
+      }
+      const arrival = [first, y(row)], departure = [last, y(row)];
+      const a = [x(dayTime(arrival[0])), arrival[1]], b = [x(dayTime(departure[0])), departure[1]];
+      const drawSegment = (startTime, endTime) => forEachDaySegment(startTime, endTime, (firstPoint, lastPoint) => {
+        const start = [x(firstPoint[0]), firstPoint[1]], end = [x(lastPoint[0]), lastPoint[1]];
+        if (Math.max(start[0], end[0]) < left || Math.min(start[0], end[0]) > right) return;
+        const weight = active ? 2.8 : 1.45;
+        if (style?.dashed) dashedLine(vertices, start, end, weight, ink, opacity, left, right);
+        else line(vertices, ...start, ...end, weight, ink, opacity);
+        hits.push({ start, end, train });
+        const point = [Math.max(left + 3, (start[0] + end[0]) / 2), (start[1] + end[1]) / 2];
+        if (!titlePoint && point[0] < right - 45) titlePoint = point;
+      });
+      if (previous) {
+        drawSegment(previous, arrival);
+        if (showMarks && style?.stopMark === 'draw_on_pass' && a[1] !== previous[1]) {
+          for (const passRow of missingPasses) {
+            const passY = y(passRow);
+            const passTime = previous[0] + (arrival[0] - previous[0]) * (passY - previous[1]) / (a[1] - previous[1]);
+            const passX = x(dayTime(passTime));
+            if (passX >= left && passX <= right) ring(vertices, passX, passY, 2.1, ink, opacity);
+          }
+        }
+      }
+      missingPasses.length = 0;
+      if (first !== last) drawSegment(arrival, departure);
+      if (first === last && a[0] >= left && a[0] <= right && active) {
+        line(vertices, a[0] - 2, a[1], a[0] + 2, a[1], 3, ink);
+      }
+      if (showMarks) {
+        const pass = stop.kind === 'Pass';
+        const stopMark = style?.stopMark;
+        if (a[0] >= left && a[0] <= right) {
+          if (pass && stopMark !== 'nothing') ring(vertices, ...a, 2.1, ink, opacity);
+          if (!pass && stopMark !== 'draw_on_pass' && stopMark !== 'nothing') stopDot(vertices, ...a, ink, opacity);
+        }
+        if (b[0] !== a[0] && !pass && stopMark !== 'draw_on_pass' && stopMark !== 'nothing' && b[0] >= left && b[0] <= right) {
+          stopDot(vertices, ...b, ink, opacity);
+        }
+        const times = first === last || a[0] === b[0] ? [[first, a]] : [[arrive, a], [depart, b]];
+        for (const [time, point] of times) {
+          if (time == null || point[0] < left || point[0] > right) continue;
+          drawSecondMark(vertices, time, point, ink, opacity, active ? 8 : span <= 7200 ? 6 : 5);
+        }
+      }
+      previous = departure;
+    }
+    if (showMarks) {
+      for (const note of train.annotations ?? []) {
+        const stop = train.stops[note.index];
+        if (!stop) continue;
+        const anchor = note.left ? stop.arrive ?? stop.depart : stop.depart ?? stop.arrive;
+        if (anchor == null) continue;
+        const ny = y(stop.row);
+        const entry = note.depot === 'out' || (!note.depot && note.left);
+        const text = note.depot ? (entry ? '出库' : '回库') : (entry ? '转入' : '转出');
+        const boundaryTime = note.depot ? anchor : note.time ?? anchor;
+        drawBoundary(boundaryTime, ny, text);
+      }
+    }
+    if (!titlePoint || (selected && !active)) return;
+    const [labelX, labelY] = titlePoint;
+    const cell = Math.floor(labelX / 58) + ':' + Math.floor(labelY / 35);
+    if (active || (span <= 5 * 3600 && !labelCells.has(cell))) {
+      labelCells.add(cell);
+      label(labels, active ? 'marker-label' : 'train-label', train.number, labelX, labelY - 17, ink);
+    }
+  };
+  trains.filter(train => train !== selected).forEach(train =>
+    addTrain(train, editor.selection.has(train.id)));
+  if (selected) addTrain(selected, true);
+  for (const movement of diagram.deadheads ?? []) {
+    const ink = '#596579';
+    let title;
+    for (const piece of movement.pieces) {
+      if (direction !== 'all' && Number(direction) !== Number(piece.fromRow > piece.toRow)) continue;
+      forEachDaySegment([piece.start, y(piece.fromRow)], [piece.end, y(piece.toRow)], (first, last) => {
+        const start = [x(first[0]), first[1]], end = [x(last[0]), last[1]];
+        if (end[0] < left || start[0] > right) return;
+        dashedLine(vertices, start, end, 1.65, ink, 0.9, left, right);
+        if (!title) {
+        const middle = Math.max(left, start[0]) + (Math.min(right, end[0]) - Math.max(left, start[0])) / 2;
+        const fraction = end[0] === start[0] ? 0 : (middle - start[0]) / (end[0] - start[0]);
+        title = [middle, start[1] + fraction * (end[1] - start[1])];
+      }
+      });
+    }
+    if (title && showMarks) {
+      for (const marker of movement.markers) drawBoundary(marker.time, y(marker.row), marker.text);
+    }
+    if (title && movement.number && span <= 5 * 3600) {
+      const cell = Math.floor(title[0] / 62) + ':' + Math.floor(title[1] / 18);
+      if (!labelCells.has(cell)) {
+        labelCells.add(cell);
+        const legend = label(labels, 'annotation', movement.number, title[0], title[1] + 5, ink);
+        legend.title = movement.serviceType;
+      }
+    }
+  }
+  if (typeof drawPlacementPreview === 'function') drawPlacementPreview(vertices, labels, plot);
+  // Leave the station labels unobstructed even when a path enters from off screen.
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(Math.round(left * ratio), 0, Math.ceil(plot.plotWidth * ratio), pixelHeight);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
+  gl.disable(gl.SCISSOR_TEST);
+  overlay.replaceChildren(labels);
+  $('period').textContent = clock(Math.round(from), false) + ' – ' + clock(Math.round(from + span), false);
+  $('pan').max = Math.max(project.start, dayEnd - span);
+  $('pan').value = from;
+  $('pan').disabled = span >= dayEnd - project.start;
+}
+
+function make(tag, value, className) {
+  const el = document.createElement(tag);
+  el.textContent = value;
+  if (className) el.className = className;
+  return el;
+}
+
+function showDetails(keepEditor = false) {
+  const panel = $('run-summary');
+  if (!keepEditor) {
+    const controls = $('run-editor');
+    controls.replaceChildren();
+    showRunEditor(controls, selected);
+  }
+  if (!selected) {
+    panel.replaceChildren(make('p', '点击图中的运行线，或按车次搜索。', 'empty'));
+    return;
+  }
+  const header = make('div', '', 'train-head');
+  const number = make('strong', selected.number);
+  number.style.color = color(selected);
+  const metadata = [project.types[selected.type]?.name, selected.direction ? '上行' : '下行', selected.name].filter(Boolean);
+  header.append(number, make('p', metadata.join(' · ')));
+  if (selected.operations.length) header.append(make('p', '运用 ' + selected.operations.join(' / ')));
+  const turn = diagram.turns.find(turn => turn.before === selected);
+  if (turn) {
+    const visible = diagram.trains.includes(turn.after);
+    const next = make(visible ? 'button' : 'span', turn.after.number);
+    if (visible) next.onclick = () => selectTrain(turn.after, true);
+    const info = make('p', '折返至 ');
+    info.className = 'turn-detail';
+    info.append(next, document.createTextNode(' · ' + clock(turn.depart)));
+    header.append(info);
+  }
+  const notes = [...new Set((selected.annotations ?? []).map(note => note.text))];
+  if (notes.length) header.append(make('p', '作业 ' + notes.join(' · ')));
+  const wrapper = make('div', '', 'table-scroll');
+  const table = make('table', '');
+  const head = table.createTHead().insertRow();
+  for (const name of ['车站', '到达', '出发', '站台']) head.append(make('th', name));
+  const rows = table.createTBody();
+  for (const stop of selected.stops) {
+    if (['Outside', 'NotVia'].includes(stop.kind)) continue;
+    const station = project.stations[stop.row];
+    const row = rows.insertRow();
+    row.append(make('td', station.name));
+    if (stop.kind === 'Pass') {
+      const time = stop.arrive ?? stop.depart;
+      const cell = make('td', time == null ? '通过' : clock(time) + ' 通过', 'time pass');
+      cell.colSpan = 2;
+      row.append(cell);
+    } else {
+      row.append(make('td', clock(stop.arrive), 'time'), make('td', clock(stop.depart), 'time'));
+    }
+    row.append(make('td', station.tracks[stop.track] ?? '—'));
+  }
+  wrapper.append(table);
+  panel.replaceChildren(header, wrapper);
+}
+
+function setRange(time, seconds) {
+  span = Math.max(5 * 60, Math.min(dayEnd - project.start, seconds));
+  from = Math.max(project.start, Math.min(dayEnd - span, time));
+  queueRender();
+}
+
+function setDirection(value) {
+  direction = value;
+  for (const button of $('directions').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.dir === value));
+}
+
+function selectTrain(train, center = false) {
+  selected = train;
+  if (train && direction !== 'all' && train.direction !== Number(direction)) setDirection('all');
+  if (train && center) {
+    const times = train.stops.flatMap(stop => [stop.arrive, stop.depart]).filter(Number.isFinite);
+    if (times.length) {
+      const middle = (times[0] + times.at(-1)) / 2;
+      const view = Math.max(45 * 60, (times.at(-1) - times[0]) * 1.5);
+      setRange(dayTime(middle) - view / 2, view);
+    }
+  }
+  if (!train && typeof editor !== 'undefined') editor.active = null;
+  showDetails();
+  queueRender();
+}
+
+function showMatches() {
+  const query = $('search').value.trim().toLowerCase();
+  const results = $('matches');
+  results.replaceChildren();
+  if (!query) return;
+  const matches = diagram.trains.filter(train => train.number.toLowerCase().includes(query));
+  if (!matches.length) results.append(make('span', '无匹配车次'));
+  for (const train of matches.slice(0, 10)) {
+    const button = make('button', train.number);
+    button.addEventListener('click', () => {
+      $('search').value = '';
+      showMatches();
+      editor.selection.clear();
+      selectTrain(train, true);
+    });
+    results.append(button);
+  }
+}
+
+function updateDiagramRange() {
+  dayEnd = DAY;
+  const counts = [0, 0];
+  diagram.trains.forEach(train => counts[train.direction]++);
+  $('summary').textContent = project.stations.length + ' 站 · ' + counts[0] + ' 下行 · ' + counts[1] + ' 上行';
+  $('day-start').textContent = clock(project.start, false);
+  $('day-end').textContent = clock(dayEnd, false);
+  $('pan').min = project.start;
+}
+
+function setDiagram(index) {
+  diagram = project.diagrams[index];
+  updateDiagramRange();
+  $('search').value = '';
+  showMatches();
+  setDirection('all');
+  setRange(Math.max(project.start, 5 * 3600), 5 * 3600);
+  selectTrain(diagram.trains.find(train => train.stops.some(stop => stop.arrive != null || stop.depart != null)));
+  renderOperations();
+}
+
+function openProject(data) {
+  project = normalize(data);
+  $('route-name').textContent = project.name || '未命名线路';
+  $('source').textContent = project.format;
+  $('diagram').replaceChildren(...project.diagrams.map((item, index) => {
+    const option = make('option', item.name || '方案 ' + (index + 1));
+    option.value = index;
+    return option;
+  }));
+  $('legend').replaceChildren(...project.types.map((item, index) => {
+    const entry = make('span', '');
+    const swatch = make('i', '', item.dashed ? 'swatch dashed' : 'swatch');
+    swatch.style.setProperty('--swatch', typeColor(index));
+    entry.append(swatch, document.createTextNode(item.name ?? '未命名种别'));
+    return entry;
+  }));
+  setDiagram(0);
+}
+
+function zoom(factor, proportion = 0.5) {
+  const newSpan = Math.max(300, Math.min(dayEnd - project.start, span * factor));
+  setRange(from + (span - newSpan) * proportion, newSpan);
+}
+
+function distance(x, y, hit) {
+  const [ax, ay] = hit.start, [bx, by] = hit.end;
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(ax + t * dx - x, ay + t * dy - y);
+}
+
+canvas.addEventListener('wheel', event => {
+  if (!project) return;
+  event.preventDefault();
+  const plot = layout();
+  const point = (event.offsetX - plot.left) / plot.plotWidth;
+  const [dx, dy] = wheelPixels(event, plot.plotWidth);
+  if (!event.ctrlKey && dx) setRange(from + dx / plot.plotWidth * span, span);
+  if (event.ctrlKey || Math.abs(dy) > Math.abs(dx)) {
+    zoom(Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.003))), Math.max(0, Math.min(1, point)));
+  }
+}, { passive: false });
+
+function wheelPixels(event, pageSize) {
+  const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? pageSize : 1;
+  return [event.deltaX * scale, event.deltaY * scale];
+}
+
+function bindSafariPinch(element, changeZoom) {
+  let previousScale = 1;
+  element.addEventListener('gesturestart', event => {
+    event.preventDefault();
+    previousScale = event.scale || 1;
+  }, { passive: false });
+  element.addEventListener('gesturechange', event => {
+    event.preventDefault();
+    if (event.scale > 0) {
+      changeZoom(event.scale / previousScale, event.clientX - element.getBoundingClientRect().left);
+      previousScale = event.scale;
+    }
+  }, { passive: false });
+}
+
+bindSafariPinch(canvas, (factor, x) => {
+  if (!project) return;
+  const plot = layout();
+  zoom(1 / factor, Math.max(0, Math.min(1, (x - plot.left) / plot.plotWidth)));
+});
+
+const operationViewport = $('operation-viewport');
+let operationZoom = 1;
+let operationDrag;
+let suppressOperationClick = false;
+function resizeOperationChart() {
+  const chart = $('operation-chart');
+  chart.style.width = operationZoom * 100 + '%';
+  for (const tick of chart.querySelectorAll('.operation-tick')) tick.hidden = Number(tick.dataset.step) > operationZoom;
+}
+
+function zoomOperations(factor, anchor = operationViewport.clientWidth / 2) {
+  const chart = $('operation-chart');
+  if (!chart.offsetWidth) return;
+  const origin = 128;
+  const ratio = (operationViewport.scrollLeft + anchor - origin) / Math.max(1, chart.offsetWidth - origin);
+  operationZoom = Math.max(1, Math.min(24, operationZoom * factor));
+  resizeOperationChart();
+  operationViewport.scrollLeft = origin + ratio * (chart.offsetWidth - origin) - anchor;
+}
+
+operationViewport.addEventListener('wheel', event => {
+  if (!event.ctrlKey) return;
+  event.preventDefault();
+  const [, dy] = wheelPixels(event, operationViewport.clientWidth);
+  zoomOperations(Math.exp(Math.max(-0.5, Math.min(0.5, -dy * 0.004))),
+    event.clientX - operationViewport.getBoundingClientRect().left);
+}, { passive: false });
+bindSafariPinch(operationViewport, zoomOperations);
+operationViewport.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || event.target === operationViewport) return;
+  suppressOperationClick = false;
+  operationDrag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+    left: operationViewport.scrollLeft, top: operationViewport.scrollTop, moved: false };
+});
+operationViewport.addEventListener('pointermove', event => {
+  if (operationDrag?.id !== event.pointerId) return;
+  const dx = event.clientX - operationDrag.x;
+  const dy = event.clientY - operationDrag.y;
+  if (!operationDrag.moved && Math.hypot(dx, dy) < 6) return;
+  if (!operationDrag.moved) {
+    operationDrag.moved = true;
+    suppressOperationClick = true;
+    operationViewport.setPointerCapture(event.pointerId);
+    operationViewport.classList.add('dragging');
+  }
+  operationViewport.scrollLeft = operationDrag.left - dx;
+  operationViewport.scrollTop = operationDrag.top - dy;
+});
+function endOperationDrag(event) {
+  if (operationDrag?.id !== event.pointerId) return;
+  operationDrag = undefined;
+  operationViewport.classList.remove('dragging');
+}
+operationViewport.addEventListener('pointerup', endOperationDrag);
+operationViewport.addEventListener('pointercancel', endOperationDrag);
+operationViewport.addEventListener('lostpointercapture', endOperationDrag);
+operationViewport.addEventListener('pointerleave', event => {
+  if (!operationDrag?.moved) endOperationDrag(event);
+});
+operationViewport.addEventListener('click', event => {
+  if (suppressOperationClick && event.detail !== 0) {
+    suppressOperationClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+}, true);
+operationViewport.addEventListener('keydown', event => {
+  if (event.key !== '+' && event.key !== '-') return;
+  event.preventDefault();
+  zoomOperations(event.key === '+' ? 1.5 : 2 / 3);
+});
+$('operation-zoom-in').onclick = () => zoomOperations(1.5);
+$('operation-zoom-out').onclick = () => zoomOperations(2 / 3);
+$('operation-fit').onclick = () => {
+  zoomOperations(0);
+  operationViewport.scrollLeft = 0;
+};
+
+canvas.addEventListener('pointerdown', event => {
+  if (!project || !event.isPrimary || event.button !== 0) return;
+  drag = { id: event.pointerId, x: event.clientX, from, moved: false };
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  const offset = event.clientX - drag.x;
+  if (Math.abs(offset) > 4) drag.moved = true;
+  if (drag.moved) {
+    canvas.classList.add('dragging');
+    setRange(drag.from - offset / layout().plotWidth * span, span);
+  }
+});
+canvas.addEventListener('pointerup', event => {
+  if (drag?.id !== event.pointerId) return;
+  if (!drag.moved && event.offsetX >= layout().left) {
+    let nearest, threshold = 8;
+    for (const hit of hits) {
+      const delta = distance(event.offsetX, event.offsetY, hit);
+      if (delta < threshold) {
+        nearest = hit.train;
+        threshold = delta;
+      }
+    }
+    if (event.shiftKey && nearest) {
+      if (!editor.selection.size && selected) editor.selection.add(selected.id);
+      if (editor.selection.has(nearest.id)) editor.selection.delete(nearest.id);
+      else editor.selection.add(nearest.id);
+      selectTrain(diagram.trains.find(train => train.id === [...editor.selection].at(-1)));
+    } else {
+      editor.selection.clear();
+      selectTrain(nearest);
+    }
+  }
+  drag = undefined;
+  canvas.classList.remove('dragging');
+});
+canvas.addEventListener('pointercancel', () => {
+  drag = undefined;
+  canvas.classList.remove('dragging');
+});
+canvas.addEventListener('keydown', event => {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    setRange(from + span * (event.key === 'ArrowRight' ? 0.15 : -0.15), span);
+  }
+});
+$('zoom-in').onclick = () => zoom(2 / 3);
+$('zoom-out').onclick = () => zoom(1.5);
+$('show-graph').onclick = () => showView(false);
+$('show-operations').onclick = () => showView(true);
+$('operation-choice').onchange = () => {
+  operationTrain = null;
+  renderOperationDetail();
+};
+$('fit').onclick = () => setRange(project.start, dayEnd - project.start);
+$('marks').onclick = () => {
+  showMarks = !showMarks;
+  $('marks').setAttribute('aria-pressed', String(showMarks));
+  $('mark-key').hidden = !showMarks;
+  queueRender();
+};
+$('pan').oninput = event => setRange(Number(event.target.value), span);
+$('spacing').onchange = queueRender;
+$('diagram').onchange = event => setDiagram(Number(event.target.value));
+$('search').oninput = showMatches;
+$('search').onkeydown = event => {
+  if (event.key === 'Enter') $('matches').querySelector('button')?.click();
+};
+$('directions').onclick = event => {
+  const value = event.target.dataset.dir;
+  if (value == null) return;
+  setDirection(value);
+  if (selected && value !== 'all' && selected.direction !== Number(value)) selectTrain();
+  queueRender();
+};
+new ResizeObserver(queueRender).observe(canvas);
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  message.textContent = 'WebGL 上下文已中断。';
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  setupGraphics();
+  message.textContent = '';
+  queueRender();
+});
+if (gl) {
+  try {
+    setupGraphics();
+  } catch (error) {
+    message.textContent = 'WebGL 初始化失败。' + error.message;
+  }
+} else {
+  message.textContent = '浏览器无法启用 WebGL，仍可用车次搜索查看时刻表。';
+}
+
+
+</script>
+<script src="graph-model.js"></script>
+<script src="deadheads.js"></script>
+<script src="operations.js"></script>
+<script src="auto-assign.js"></script>
+<script src="workspace-sync.js"></script>
+<script src="occupancy/board.js"></script>
+<script src="occupancy/diagram.js"></script>
+<script src="editor.js"></script>
+<script src="timetable-tools.js"></script>
+</body>
+</html>
