@@ -1,4 +1,6 @@
 {
+	"gui.mtr.filters": "筛选",
+	"gui.mtr.clear_filters": "清除筛选",
 	"options.mtr.distant_horizons": "Distant Horizons",
 	"options.mtr.distant_horizons_render": "渲染远景轨道和列车",
 	"options.mtr.distant_horizons_cache_memory": "内存占用（估算）  %s",

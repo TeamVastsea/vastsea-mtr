@@ -1,14 +1,10 @@
 package org.mtr.mod.screen;
 
 import org.mtr.core.data.Siding;
-import org.mtr.core.data.TransportMode;
 import org.mtr.core.data.VehicleCar;
 import org.mtr.core.operation.UpdateDataRequest;
 import org.mtr.libraries.com.google.gson.JsonObject;
-import org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongArrayList;
-import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectAVLTreeMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectImmutableList;
 import org.mtr.mapping.holder.ClickableWidget;
 import org.mtr.mapping.holder.MutableText;
 import org.mtr.mapping.holder.OrderedText;
@@ -22,176 +18,310 @@ import org.mtr.mod.InitClient;
 import org.mtr.mod.client.CustomResourceLoader;
 import org.mtr.mod.client.IDrawing;
 import org.mtr.mod.client.MinecraftClientData;
+import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
 import org.mtr.mod.packet.PacketUpdateData;
 import org.mtr.mod.resource.VehicleResource;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 
-public class VehicleSelectorScreen extends DashboardListSelectorScreen implements Icons {
+public class VehicleSelectorScreen extends MTRScreenBase implements Icons, IGui {
 
-	private final ButtonWidgetExtension buttonDuplicateVehicleCars;
 	private final Siding siding;
-
-	private static final Object2ObjectAVLTreeMap<String, String> WIKIPEDIA_ARTICLES = new Object2ObjectAVLTreeMap<>();
+	private final ObjectArrayList<VehicleCar> selectedCars;
+	private final ObjectArrayList<VehicleCar> originalCars;
+	private final ObjectArrayList<VehicleCar> lastValidCars;
+	private final Set<String> expandedFamilies = new HashSet<>();
+	private String appliedSearch = "";
+	private final Map<String, Set<String>> selectedTags = new TreeMap<>();
+	private final DashboardList filtersList;
+	private final DashboardList availableList;
+	private final DashboardList selectedList;
+	private final ButtonWidgetExtension buttonDone, buttonDuplicate, buttonClearFilters;
+	private String filterSearch = "", availableSearch = "", selectedSearch = "";
+	private static final Map<String, String> WIKIPEDIA_ARTICLES = new ConcurrentHashMap<>();
 
 	public VehicleSelectorScreen(Siding siding, ScreenExtension previousScreenExtension) {
-		super(getVehicleList(siding.getTransportMode()), getSelectedIds(siding), false, true, previousScreenExtension);
-		buttonDuplicateVehicleCars = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_DUPLICATE_VEHICLE_CARS.getMutableText(), button -> {
-			final ObjectArrayList<VehicleCar> existingCars = new ObjectArrayList<>(siding.getVehicleCars());
-			while (true) {
-				final ObjectArrayList<VehicleCar> currentCars = new ObjectArrayList<>(siding.getVehicleCars());
-				final int currentCarCount = currentCars.size();
-				currentCars.addAll(existingCars);
-				siding.setVehicleCars(currentCars);
-				if (siding.getVehicleCars().size() == currentCarCount) {
-					break;
+		super(previousScreenExtension);
+		this.siding = siding;
+		selectedCars = new ObjectArrayList<>(siding.getVehicleCars());
+		originalCars = new ObjectArrayList<>(selectedCars);
+		lastValidCars = new ObjectArrayList<>(selectedCars);
+		filtersList = new DashboardList(null, null, null, null, (item, index) -> {
+			final TagItem tag = (TagItem) item;
+			final Set<String> values = selectedTags.computeIfAbsent(tag.category, key -> new TreeSet<>());
+			if (!values.add(tag.value)) values.remove(tag.value);
+			if (values.isEmpty()) selectedTags.remove(tag.category);
+			updateLists();
+		}, null, null, () -> filterSearch, text -> filterSearch = text);
+		availableList = new DashboardList(null, null, null, null, (item, index) -> {
+			if (item instanceof FamilyItem) {
+				final String family = ((FamilyItem) item).family;
+				if (!expandedFamilies.add(family)) expandedFamilies.remove(family);
+				updateLists();
+				return;
+			}
+			final VehicleCar car = toCar(((VehicleItem) item).resource);
+			if (canAppend(car)) {
+				selectedCars.add(car);
+				acceptFormation();
+			}
+		}, null, null, () -> availableSearch, text -> availableSearch = text);
+		selectedList = new DashboardList(null, null, null, this::acceptFormation, null, (item, index) -> {
+			selectedCars.remove(index);
+			acceptFormation();
+		}, () -> selectedCars, () -> selectedSearch, text -> selectedSearch = text);
+		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
+		buttonDuplicate = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_DUPLICATE_VEHICLE_CARS.getMutableText(), button -> {
+			final ObjectArrayList<VehicleCar> original = new ObjectArrayList<>(selectedCars);
+			boolean fits = !original.isEmpty();
+			while (fits) {
+				for (VehicleCar car : original) {
+					if (!canAppend(car)) {
+						fits = false;
+						break;
+					}
+					selectedCars.add(car);
 				}
 			}
-			selectedIds.clear();
-			selectedIds.addAll(getSelectedIds(siding));
-			updateList();
+			acceptFormation();
 		});
-		this.siding = siding;
+		buttonClearFilters = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.clear_filters"), button -> {
+			selectedTags.clear();
+			filtersList.clearSearch();
+			updateLists();
+		});
 	}
 
 	@Override
 	protected void init2() {
 		super.init2();
-		final int spareSpace = Math.max(0, width - SQUARE_SIZE * 4 - PANEL_WIDTH * 2);
-		availableList.x = SQUARE_SIZE * 2 + spareSpace;
-		selectedList.x = SQUARE_SIZE * 3 + spareSpace + PANEL_WIDTH;
-		IDrawing.setPositionAndWidth(buttonDone, SQUARE_SIZE * 2 + spareSpace, height - SQUARE_SIZE * 2, PANEL_WIDTH);
-		IDrawing.setPositionAndWidth(buttonDuplicateVehicleCars, SQUARE_SIZE * 3 + spareSpace + PANEL_WIDTH, height - SQUARE_SIZE * 2, PANEL_WIDTH);
-		addChild(new ClickableWidget(buttonDuplicateVehicleCars));
+		final int column = width / 3;
+		final int listHeight = height - SQUARE_SIZE * 3;
+		initList(filtersList, 0, column, Math.max(SQUARE_SIZE * 3, listHeight * 2 / 3));
+		initList(availableList, column, column, listHeight);
+		initList(selectedList, column * 2, width - column * 2, listHeight);
+		IDrawing.setPositionAndWidth(buttonClearFilters, 0, height - SQUARE_SIZE, column);
+		IDrawing.setPositionAndWidth(buttonDone, column, height - SQUARE_SIZE, column);
+		IDrawing.setPositionAndWidth(buttonDuplicate, column * 2, height - SQUARE_SIZE, width - column * 2);
+		addChild(new ClickableWidget(buttonClearFilters));
+		addChild(new ClickableWidget(buttonDone));
+		addChild(new ClickableWidget(buttonDuplicate));
+		updateLists();
+	}
+
+	private void initList(DashboardList list, int x, int columnWidth, int listHeight) {
+		list.x = x;
+		list.y = SQUARE_SIZE;
+		list.width = columnWidth;
+		list.height = listHeight;
+		list.init(this::addChild);
 	}
 
 	@Override
-	public void renderAdditional(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
-		final int spareSpace = Math.max(0, width - SQUARE_SIZE * 4 - PANEL_WIDTH * 2);
-		graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_AVAILABLE.getMutableText(), SQUARE_SIZE * 2 + spareSpace + PANEL_WIDTH / 2, SQUARE_SIZE, ARGB_WHITE);
-		graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_SELECTED.getMutableText(), SQUARE_SIZE * 3 + spareSpace + PANEL_WIDTH * 3 / 2, SQUARE_SIZE, ARGB_WHITE);
-
-		final int index = availableList.getHoverItemIndex();
-		CustomResourceLoader.getVehicleByIndex(siding.getTransportMode(), index, vehicleResource -> {
-			int y = SQUARE_SIZE;
-			y = drawWrappedText(graphicsHolder, vehicleResource.getName(), y, ARGB_WHITE);
-			y = drawWrappedText(graphicsHolder, TranslationProvider.GUI_MTR_VEHICLE_LENGTH.getMutableText(vehicleResource.getLength()), y, ARGB_WHITE);
-			final String description = vehicleResource.getDescription().getString();
-			if (!description.isEmpty()) {
-				for (final String text : description.split("[|\n]")) {
-					y = drawWrappedText(graphicsHolder, TextHelper.literal(text), y, ARGB_LIGHT_GRAY);
-				}
-			}
-			final String wikipediaArticle = vehicleResource.getWikipediaArticle();
-			if (!wikipediaArticle.isEmpty()) {
-				final String fullText = fetchWikipediaArticle(wikipediaArticle);
-				for (final String text : fullText.split("\n")) {
-					y = drawWrappedText(graphicsHolder, TextHelper.literal(text), y, ARGB_LIGHT_GRAY);
-				}
-			}
-		});
+	public void tick2() {
+		if (!appliedSearch.equals(availableSearch)) updateLists();
+		filtersList.tick();
+		availableList.tick();
+		selectedList.tick();
 	}
 
 	@Override
-	protected void updateList() {
-		final ObjectArrayList<VehicleCar> tempList = new ObjectArrayList<>();
-		selectedIds.forEach(selectedId -> allData.stream().filter(data -> data.id == selectedId).findFirst().ifPresent(data -> {
-			if (data instanceof VehicleForList) {
-				final VehicleResource vehicleResource = ((VehicleForList) data).vehicleResource;
-				tempList.add(new VehicleCar(vehicleResource.getId(), vehicleResource.getLength(), vehicleResource.getWidth(), vehicleResource.getBogie1Position(), vehicleResource.getBogie2Position(), vehicleResource.getCouplingPadding1(), vehicleResource.getCouplingPadding2()));
+	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
+		renderBackground(graphicsHolder);
+		mouseMoved2(mouseX, mouseY);
+		final int column = width / 3;
+		graphicsHolder.drawCenteredText(TextHelper.translatable("gui.mtr.filters"), column / 2, TEXT_PADDING, ARGB_WHITE);
+		graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_AVAILABLE.getMutableText(), column * 3 / 2, TEXT_PADDING, ARGB_WHITE);
+		graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_SELECTED.getMutableText(), column * 5 / 2, TEXT_PADDING, ARGB_WHITE);
+		filtersList.render(graphicsHolder);
+		availableList.render(graphicsHolder);
+		selectedList.render(graphicsHolder);
+		super.render(graphicsHolder, mouseX, mouseY, delta);
+		final DashboardListItem hovered = availableList.getHoverItem();
+		if (hovered instanceof VehicleItem) {
+			final VehicleResource resource = ((VehicleItem) hovered).resource;
+			int y = filtersList.y + filtersList.height + TEXT_PADDING;
+			y = drawWrappedText(graphicsHolder, resource.getName(), y, ARGB_WHITE);
+			y = drawWrappedText(graphicsHolder, TranslationProvider.GUI_MTR_VEHICLE_LENGTH.getMutableText(resource.getLength()), y, ARGB_WHITE);
+			for (String line : resource.getDescription().getString().split("[|\\n]")) {
+				y = drawWrappedText(graphicsHolder, TextHelper.literal(line), y, ARGB_LIGHT_GRAY);
 			}
+			if (!resource.getWikipediaArticle().isEmpty()) {
+				drawWrappedText(graphicsHolder, TextHelper.literal(fetchWikipediaArticle(resource.getWikipediaArticle())), y, ARGB_LIGHT_GRAY);
+			}
+		}
+	}
+
+	@Override
+	public void mouseMoved2(double mouseX, double mouseY) {
+		filtersList.mouseMoved(mouseX, mouseY);
+		availableList.mouseMoved(mouseX, mouseY);
+		selectedList.mouseMoved(mouseX, mouseY);
+	}
+
+	@Override
+	public boolean mouseScrolled2(double mouseX, double mouseY, double amount) {
+		filtersList.mouseScrolled(mouseX, mouseY, amount);
+		availableList.mouseScrolled(mouseX, mouseY, amount);
+		selectedList.mouseScrolled(mouseX, mouseY, amount);
+		return super.mouseScrolled2(mouseX, mouseY, amount);
+	}
+
+	@Override
+	public boolean isPauseScreen2() {
+		return false;
+	}
+
+	@Override
+	public void onClose2() {
+		if (MinecraftClientData.hasPermission() && !selectedCars.equals(originalCars) && fitsFormation(selectedCars)) {
+			siding.setVehicleCars(selectedCars);
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addSiding(siding)));
+		}
+		super.onClose2();
+	}
+
+	private boolean fitsFormation(List<VehicleCar> cars) {
+		if (cars.size() > siding.getTransportMode().maxLength) return false;
+		double length = 0;
+		for (int i = 0; i < cars.size(); i++) {
+			final VehicleCar car = cars.get(i);
+			if (length + car.getTotalLength(i == 0, true) > siding.getRailLength()) return false;
+			length += car.getTotalLength(i == 0, false);
+		}
+		return true;
+	}
+
+	private void acceptFormation() {
+		if (fitsFormation(selectedCars)) {
+			lastValidCars.clear();
+			lastValidCars.addAll(selectedCars);
+		} else {
+			selectedCars.clear();
+			selectedCars.addAll(lastValidCars);
+		}
+		updateLists();
+	}
+
+	private boolean canAppend(VehicleCar car) {
+		if (selectedCars.size() >= siding.getTransportMode().maxLength) return false;
+		double length = 0;
+		for (int i = 0; i < selectedCars.size(); i++) length += selectedCars.get(i).getTotalLength(i == 0, false);
+		return length + car.getTotalLength(selectedCars.isEmpty(), true) <= siding.getRailLength();
+	}
+
+	private void updateLists() {
+		final ObjectArrayList<DashboardListItem> filters = new ObjectArrayList<>();
+		final Map<String, Set<String>> matchingIds = new TreeMap<>();
+		final Map<String, String> families = new HashMap<>();
+		CustomResourceLoader.getVehicleTags(siding.getTransportMode()).forEach((category, values) -> values.forEach((value, ids) -> {
+			final boolean selected = selectedTags.getOrDefault(category, Collections.emptySet()).contains(value);
+			filters.add(new TagItem(filters.size(), category, value, selected));
+			if (selected) matchingIds.computeIfAbsent(category, key -> new HashSet<>()).addAll(ids);
+			if (category.equals("family")) ids.forEach(id -> families.putIfAbsent(id, value));
 		}));
-		siding.setVehicleCars(tempList);
-		selectedIds.clear();
-		selectedIds.addAll(getSelectedIds(siding));
-		super.updateList();
-		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addSiding(siding)));
-
-		final ObjectArrayList<VehicleCar> currentList = siding.getVehicleCars();
-		double remainingLength = siding.getRailLength();
-		for (int i = 0; i < currentList.size(); i++) {
-			remainingLength -= currentList.get(i).getTotalLength(i == 0, false);
-		}
-		for (final DashboardListItem data : allData) {
-			if (data instanceof VehicleForList) {
-				final VehicleForList vehicleForList = (VehicleForList) data;
-				vehicleForList.disabled = vehicleForList.vehicleResource.getCouplingPadding1() + vehicleForList.vehicleResource.getLength() > remainingLength;
+		filtersList.setData(filters, false, false, false, false, true, false);
+		appliedSearch = availableSearch;
+		final ObjectArrayList<DashboardListItem> available = new ObjectArrayList<>();
+		final Map<String, ObjectArrayList<VehicleItem>> grouped = new TreeMap<>();
+		CustomResourceLoader.iterateVehicles(siding.getTransportMode(), resource -> {
+			if (matchingIds.values().stream().allMatch(ids -> ids.contains(resource.getId()))) {
+				final String family = families.get(resource.getId());
+				final String name = (family == null ? "" : family + " / ") + resource.getName().getString();
+				final VehicleItem item = new VehicleItem(available.size(), name, resource, canAppend(toCar(resource)));
+				if (family == null) {
+					available.add(item);
+				} else {
+					grouped.computeIfAbsent(family, key -> new ObjectArrayList<>()).add(item);
+				}
 			}
-		}
-	}
-
-	private int drawWrappedText(GraphicsHolder graphicsHolder, MutableText component, int y, int color) {
-		final List<OrderedText> splitText = GraphicsHolder.wrapLines(component, Math.max(0, width - SQUARE_SIZE * 4 - PANEL_WIDTH * 2));
-		int newY = y;
-		for (final OrderedText formattedCharSequence : splitText) {
-			final int nextY = newY + TEXT_HEIGHT + 2;
-			if (nextY > height - SQUARE_SIZE - TEXT_HEIGHT) {
-				graphicsHolder.drawText("...", SQUARE_SIZE, newY, color, false, GraphicsHolder.getDefaultLight());
-				return height;
-			} else {
-				graphicsHolder.drawText(formattedCharSequence, SQUARE_SIZE, newY, color, false, GraphicsHolder.getDefaultLight());
-			}
-			newY = nextY;
-		}
-		return newY + TEXT_PADDING;
-	}
-
-	private static ObjectImmutableList<DashboardListItem> getVehicleList(TransportMode transportMode) {
-		final ObjectArrayList<DashboardListItem> trainsForList = new ObjectArrayList<>();
-		final long[] id = {0};
-		CustomResourceLoader.iterateVehicles(transportMode, vehicleResource -> {
-			trainsForList.add(new VehicleForList(id[0], vehicleResource));
-			id[0]++;
 		});
-		return new ObjectImmutableList<>(trainsForList);
+		Collections.sort(available);
+		grouped.forEach((family, members) -> {
+			Collections.sort(members);
+			if (members.size() == 1 || !availableSearch.isEmpty()) {
+				available.addAll(members);
+			} else {
+				final boolean expanded = expandedFamilies.contains(family);
+				available.add(new FamilyItem(family, members.size(), members.get(0).resource.getColor(), expanded));
+				if (expanded) available.addAll(members);
+			}
+		});
+		availableList.setData(available, false, false, false, false, true, false);
+		final ObjectArrayList<DashboardListItem> selected = new ObjectArrayList<>();
+		for (int i = 0; i < selectedCars.size(); i++) {
+			final VehicleCar car = selectedCars.get(i);
+			final int index = i;
+			CustomResourceLoader.getVehicleById(siding.getTransportMode(), car.getVehicleId(), pair -> selected.add(new DashboardListItem(index, pair.left().getName().getString(), pair.left().getColor())));
+			if (selected.size() == index) selected.add(new DashboardListItem(index, car.getVehicleId(), ARGB_GRAY));
+		}
+		selectedList.setData(selected, false, false, false, true, false, true);
+		filtersList.tick();
+		availableList.tick();
+		selectedList.tick();
 	}
 
-	private static LongArrayList getSelectedIds(Siding siding) {
-		final ObjectImmutableList<DashboardListItem> trainsForList = getVehicleList(siding.getTransportMode());
-		final LongArrayList selectedIds = new LongArrayList();
-		siding.getVehicleCars().forEach(vehicleCar -> trainsForList.stream()
-				.filter(data -> data instanceof VehicleForList && vehicleCar.getVehicleId().equals(((VehicleForList) data).vehicleResource.getId()))
-				.mapToLong(data -> data.id)
-				.findFirst()
-				.ifPresent(selectedIds::add)
-		);
-		return selectedIds;
+	private int drawWrappedText(GraphicsHolder graphicsHolder, MutableText text, int y, int color) {
+		for (OrderedText line : GraphicsHolder.wrapLines(text, Math.max(1, width / 3 - TEXT_PADDING * 2))) {
+			if (y + TEXT_HEIGHT >= height - SQUARE_SIZE) break;
+			graphicsHolder.drawText(line, TEXT_PADDING, y, color, false, GraphicsHolder.getDefaultLight());
+			y += LINE_HEIGHT;
+		}
+		return y;
+	}
+
+	private static VehicleCar toCar(VehicleResource resource) {
+		return new VehicleCar(resource.getId(), resource.getLength(), resource.getWidth(), resource.getBogie1Position(), resource.getBogie2Position(), resource.getCouplingPadding1(), resource.getCouplingPadding2());
 	}
 
 	private static String fetchWikipediaArticle(String wikipediaArticle) {
-		final String result = WIKIPEDIA_ARTICLES.get(wikipediaArticle);
+		final String result = WIKIPEDIA_ARTICLES.putIfAbsent(wikipediaArticle, "");
 		if (result == null) {
 			CompletableFuture.runAsync(() -> Init.openConnectionSafeJson("https://en.wikipedia.org/w/api.php?format=json&action=query&prop=extracts&explaintext&exintro&titles=" + wikipediaArticle, jsonElement -> {
 				final JsonObject pagesObject = jsonElement.getAsJsonObject().getAsJsonObject("query").getAsJsonObject("pages");
 				pagesObject.entrySet().stream().findFirst().ifPresent(entry -> WIKIPEDIA_ARTICLES.put(wikipediaArticle, pagesObject.getAsJsonObject(entry.getKey()).get("extract").getAsString()));
 			}));
-			WIKIPEDIA_ARTICLES.put(wikipediaArticle, "");
 			return "";
 		} else {
 			return result;
 		}
 	}
 
-	private static class VehicleForList extends DashboardListItem {
+	private static class TagItem extends DashboardListItem {
+		private final String category, value;
 
-		private boolean disabled;
-		private final VehicleResource vehicleResource;
-
-		public VehicleForList(long index, VehicleResource vehicleResource) {
-			super(index, vehicleResource.getName().getString(), vehicleResource.getColor());
-			this.vehicleResource = vehicleResource;
+		private TagItem(long id, String category, String value, boolean selected) {
+			super(id, (selected ? "✓ " : "") + category + ": " + value, selected ? 0x4CAF50 : ARGB_GRAY);
+			this.category = category;
+			this.value = value;
 		}
+	}
 
-		@Override
-		public String getName(boolean formatted) {
-			return String.format("%s%s", disabled && formatted ? WARNING + " " : "", super.getName(formatted));
+	private static class FamilyItem extends DashboardListItem {
+		private final String family;
+
+		private FamilyItem(String family, int count, int color, boolean expanded) {
+			super(-1, (expanded ? "▼ " : "▶ ") + family + " (" + count + ")", color);
+			this.family = family;
 		}
+	}
 
-		@Override
-		public int getColor(boolean formatted) {
-			return disabled && formatted ? ARGB_BLACK : super.getColor(formatted);
+	private static class VehicleItem extends DashboardListItem {
+		private final VehicleResource resource;
+
+		private VehicleItem(long id, String name, VehicleResource resource, boolean fits) {
+			super(id, (fits ? "" : WARNING + " ") + name, resource.getColor());
+			this.resource = resource;
 		}
 	}
 }

@@ -1,4 +1,6 @@
 {
+	"gui.mtr.clear_filters": "Clear Filters",
+	"gui.mtr.filters": "Filters",
 	"block.minecraft.bedrock_slab": "Bedrock Slab",
 	"block.minecraft.birch_wood_slab": "Birch Wood Slab",
 	"block.minecraft.bone_block_slab": "Bone Slab",

@@ -50,8 +50,9 @@ public class DashboardList implements IGui {
 
 	private ObjectArrayList<DashboardListItem> dataSorted = new ObjectArrayList<>();
 	private final Int2ObjectAVLTreeMap<DashboardListItem> dataFiltered = new Int2ObjectAVLTreeMap<>();
-	private int hoverIndex, page, totalPages;
+	private int hoverIndex = -1, page, totalPages;
 
+	private boolean visible = true;
 	private boolean hasFind;
 	private boolean hasDrawArea;
 	private boolean hasEdit;
@@ -59,7 +60,16 @@ public class DashboardList implements IGui {
 	private boolean hasAdd;
 	private boolean hasDelete;
 
-	private static final int TOP_OFFSET = SQUARE_SIZE + TEXT_FIELD_PADDING;
+	private int topOffset() {
+		return (width < SQUARE_SIZE * 6 ? SQUARE_SIZE * 2 : SQUARE_SIZE) + TEXT_FIELD_PADDING;
+	}
+
+	private void positionSearch() {
+		final boolean narrow = width < SQUARE_SIZE * 6;
+		IDrawing.setPositionAndWidth(textFieldSearch, x + (narrow ? 0 : SQUARE_SIZE * 4) + TEXT_FIELD_PADDING / 2,
+				y + (narrow ? SQUARE_SIZE : 0) + TEXT_FIELD_PADDING / 2,
+				Math.max(1, width - (narrow ? 0 : SQUARE_SIZE * 4) - TEXT_FIELD_PADDING));
+	}
 
 	public <T> DashboardList(@Nullable Callback onFind, @Nullable Callback onDrawArea, @Nullable Callback onEdit, @Nullable Runnable onSort, @Nullable Callback onAdd, @Nullable Callback onDelete, @Nullable Supplier<List<T>> getList, Supplier<String> getSearch, Consumer<String> setSearch) {
 		this(onFind, onDrawArea, onEdit, onSort, onAdd, onDelete, getList, getSearch, setSearch, true);
@@ -97,7 +107,7 @@ public class DashboardList implements IGui {
 	public void init(Consumer<ClickableWidget> addDrawableChild) {
 		IDrawing.setPositionAndWidth(buttonPrevPage, x, y + TEXT_FIELD_PADDING / 2, SQUARE_SIZE);
 		IDrawing.setPositionAndWidth(buttonNextPage, x + SQUARE_SIZE * 3, y + TEXT_FIELD_PADDING / 2, SQUARE_SIZE);
-		IDrawing.setPositionAndWidth(textFieldSearch, x + SQUARE_SIZE * 4 + TEXT_FIELD_PADDING / 2, y + TEXT_FIELD_PADDING / 2, width - SQUARE_SIZE * 4 - TEXT_FIELD_PADDING);
+		positionSearch();
 
 		textFieldSearch.setChangedListener2(setSearch);
 		textFieldSearch.setText2(getSearch.get());
@@ -124,11 +134,19 @@ public class DashboardList implements IGui {
 		addDrawableChild.accept(new ClickableWidget(textFieldSearch));
 	}
 
+	public void setVisible(boolean visible) {
+		this.visible = visible;
+		textFieldSearch.visible = visible;
+		if (!visible) mouseMoved(-1, -1);
+		setPage(page);
+	}
+
 	public void tick() {
+		if (!visible) return;
 		textFieldSearch.tick2();
 		buttonPrevPage.setX2(x);
 		buttonNextPage.setX2(x + SQUARE_SIZE * 3);
-		textFieldSearch.setX2(x + SQUARE_SIZE * 4 + TEXT_FIELD_PADDING / 2);
+		positionSearch();
 
 		final String text = textFieldSearch.getText2();
 		dataFiltered.clear();
@@ -165,11 +183,12 @@ public class DashboardList implements IGui {
 	}
 
 	public void render(GraphicsHolder graphicsHolder, boolean formatted) {
+		if (!visible) return;
 		graphicsHolder.drawCenteredText(String.format("%s/%s", page + 1, totalPages), x + SQUARE_SIZE * 2, y + TEXT_PADDING + TEXT_FIELD_PADDING / 2, ARGB_WHITE);
 		final int itemsToShow = itemsToShow();
 		for (int i = 0; i < itemsToShow; i++) {
 			if (i + itemsToShow * page < dataFiltered.size()) {
-				final int drawY = SQUARE_SIZE * i + TEXT_PADDING + TOP_OFFSET;
+				final int drawY = SQUARE_SIZE * i + TEXT_PADDING + topOffset();
 				final IntArrayList sortedKeys = new IntArrayList(dataFiltered.keySet());
 				Collections.sort(sortedKeys);
 				final DashboardListItem data = dataFiltered.get(sortedKeys.getInt(i + itemsToShow * page));
@@ -182,7 +201,7 @@ public class DashboardList implements IGui {
 				final String drawString = IGui.formatStationName(data.getName(formatted));
 				final int textStart = TEXT_PADDING * 2 + TEXT_HEIGHT;
 				final int textWidth = GraphicsHolder.getTextWidth(drawString);
-				final int availableSpace = width - textStart;
+				final int availableSpace = Math.max(1, width - textStart);
 				graphicsHolder.push();
 				graphicsHolder.translate(x + textStart, 0, 0);
 				if (textWidth > availableSpace) {
@@ -195,6 +214,7 @@ public class DashboardList implements IGui {
 	}
 
 	public void mouseMoved(double mouseX, double mouseY) {
+		hoverIndex = -1;
 		buttonFind.visible = false;
 		buttonDrawArea.visible = false;
 		buttonEdit.visible = false;
@@ -203,8 +223,8 @@ public class DashboardList implements IGui {
 		buttonAdd.visible = false;
 		buttonDelete.visible = false;
 
-		if (mouseX >= x && mouseX < x + width && mouseY >= y + TOP_OFFSET && mouseY < y + TOP_OFFSET + SQUARE_SIZE * itemsToShow()) {
-			hoverIndex = ((int) mouseY - y - TOP_OFFSET) / SQUARE_SIZE;
+		if (visible && mouseX >= x && mouseX < x + width && mouseY >= y + topOffset() && mouseY < y + topOffset() + SQUARE_SIZE * itemsToShow()) {
+			hoverIndex = ((int) mouseY - y - topOffset()) / SQUARE_SIZE;
 			final int dataSize = dataFiltered.size();
 			final int itemsToShow = itemsToShow();
 			final boolean hasSortFiltered = hasSort && dataSize == dataSorted.size();
@@ -220,7 +240,7 @@ public class DashboardList implements IGui {
 				buttonUp.active = hoverIndex + itemsToShow * page > 0;
 				buttonDown.active = hoverIndex + itemsToShow * page < dataSize - 1;
 
-				final int renderOffset = y + hoverIndex * SQUARE_SIZE + TOP_OFFSET;
+				final int renderOffset = y + hoverIndex * SQUARE_SIZE + topOffset();
 				IDrawing.setPositionAndWidth(buttonFind, x + width - SQUARE_SIZE * (1 + (hasDelete ? 1 : 0) + (hasAdd ? 1 : 0) + (hasSortFiltered ? 2 : 0) + (hasEdit ? 1 : 0) + (hasDrawArea ? 1 : 0)), renderOffset, SQUARE_SIZE);
 				IDrawing.setPositionAndWidth(buttonDrawArea, x + width - SQUARE_SIZE * (1 + (hasDelete ? 1 : 0) + (hasAdd ? 1 : 0) + (hasSortFiltered ? 2 : 0) + (hasEdit ? 1 : 0)), renderOffset, SQUARE_SIZE);
 				IDrawing.setPositionAndWidth(buttonEdit, x + width - SQUARE_SIZE * (1 + (hasDelete ? 1 : 0) + (hasAdd ? 1 : 0) + (hasSortFiltered ? 2 : 0)), renderOffset, SQUARE_SIZE);
@@ -233,7 +253,7 @@ public class DashboardList implements IGui {
 	}
 
 	public void mouseScrolled(double mouseX, double mouseY, double amount) {
-		if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
+		if (visible && mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
 			setPage(page + (int) Math.signum(-amount));
 		}
 	}
@@ -242,7 +262,13 @@ public class DashboardList implements IGui {
 		textFieldSearch.setText2("");
 	}
 
+	public DashboardListItem getHoverItem() {
+		final int index = getHoverItemIndex();
+		return index < 0 || index >= dataSorted.size() ? null : dataSorted.get(index);
+	}
+
 	public int getHoverItemIndex() {
+		if (hoverIndex < 0) return -1;
 		final IntArrayList sortedKeys = new IntArrayList(dataFiltered.keySet());
 		Collections.sort(sortedKeys);
 		final int sortedIndex = hoverIndex + itemsToShow() * page;
@@ -254,9 +280,9 @@ public class DashboardList implements IGui {
 	}
 
 	private void setPage(int newPage) {
-		page = MathHelper.clamp(newPage, 0, totalPages - 1);
-		buttonPrevPage.visible = page > 0;
-		buttonNextPage.visible = page < totalPages - 1;
+		page = MathHelper.clamp(newPage, 0, Math.max(0, totalPages - 1));
+		buttonPrevPage.visible = visible && page > 0;
+		buttonNextPage.visible = visible && page < totalPages - 1;
 	}
 
 	private void onClick(@Nullable Callback onClick) {
@@ -297,7 +323,7 @@ public class DashboardList implements IGui {
 	}
 
 	private int itemsToShow() {
-		return (height - TOP_OFFSET) / SQUARE_SIZE;
+		return Math.max(1, (height - topOffset()) / SQUARE_SIZE);
 	}
 
 	@FunctionalInterface
