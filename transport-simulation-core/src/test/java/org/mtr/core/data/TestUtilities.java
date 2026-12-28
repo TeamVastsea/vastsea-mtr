@@ -166,7 +166,10 @@ public interface TestUtilities {
 	}
 
 	static Rail randomRail() {
-		return Rail.newRail(randomPosition(), randomEnum(Angle.values()), randomPosition(), randomEnum(Angle.values()), randomEnum(Rail.Shape.values()), RANDOM.nextDouble(), randomList(TestUtilities::randomString), RANDOM.nextLong(), RANDOM.nextLong(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), randomTransportMode());
+		// Rail construction samples its geometry to calculate bounds, so keep test rails finite in size.
+		final Position start = new Position(RANDOM.nextInt(2049) - 1024, RANDOM.nextInt(384) - 64, RANDOM.nextInt(2049) - 1024);
+		final Position end = new Position(RANDOM.nextInt(2049) - 1024, RANDOM.nextInt(384) - 64, RANDOM.nextInt(2049) - 1024);
+		return Rail.newRail(start, randomEnum(Angle.values()), end, randomEnum(Angle.values()), randomEnum(Rail.Shape.values()), RANDOM.nextDouble(), randomList(TestUtilities::randomString), RANDOM.nextLong(), RANDOM.nextLong(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), RANDOM.nextBoolean(), randomTransportMode());
 	}
 
 	static Route randomRoute() {
