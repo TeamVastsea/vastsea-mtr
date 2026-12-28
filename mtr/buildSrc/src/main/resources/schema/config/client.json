@@ -32,10 +32,12 @@
 			"default": true
 		},
 		"enableGpuObjInstancing": {
-			"type": "boolean"
+			"type": "boolean",
+			"default": false
 		},
 		"enableGpuObjVehicleInstancing": {
-			"type": "boolean"
+			"type": "boolean",
+			"default": false
 		},
 		"enableDistantHorizonsRendering": {
 			"type": "boolean",
