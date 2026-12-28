@@ -1,5 +1,11 @@
 package org.mtr.mod.screen;
 
+import gg.essential.elementa.components.ScrollComponent;
+import gg.essential.elementa.components.UIContainer;
+import gg.essential.elementa.components.UIWrappedText;
+import gg.essential.elementa.components.input.UITextInput;
+import gg.essential.elementa.constraints.*;
+import kotlin.Unit;
 import org.apache.commons.lang3.StringUtils;
 import org.mtr.core.data.*;
 import org.mtr.core.operation.DepotOperationByIds;
@@ -9,15 +15,11 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.longs.Long2LongAVLTreeMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectImmutableList;
-import org.mtr.mapping.holder.ClickableWidget;
 import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.MutableText;
 import org.mtr.mapping.holder.Screen;
-import org.mtr.mapping.mapper.*;
-import org.mtr.mapping.tool.TextCase;
-import org.mtr.mod.Init;
+import org.mtr.mapping.mapper.ScreenExtension;
 import org.mtr.mod.InitClient;
-import org.mtr.mod.client.IDrawing;
 import org.mtr.mod.client.MinecraftClientData;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
@@ -32,292 +34,194 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 
-public class EditDepotScreen extends EditNameColorScreenBase<Depot> {
+public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements Utilities {
 
-	private final int sliderX;
-	private final int sliderWidthWithText;
-	private final int rightPanelsX;
+	private final TransportMode mode;
 	private final boolean showScheduleControls;
-	private final boolean showCruisingAltitude;
-
-	private final ButtonWidgetExtension buttonUseRealTime;
-	private final ButtonWidgetExtension buttonReset;
-	private final WidgetShorterSlider[] sliders = new WidgetShorterSlider[HOURS_PER_DAY];
-	private final TextFieldWidgetExtension textFieldDeparture;
-	private final ButtonWidgetExtension buttonAddDeparture;
-
-	private final ButtonWidgetExtension buttonEditInstructions;
-	private final ButtonWidgetExtension buttonInstantDeploy;
-	private final ButtonWidgetExtension buttonGenerateRoute;
-	private final ButtonWidgetExtension buttonClearTrains;
-	private final CheckboxWidgetExtension checkboxRepeatIndefinitely;
-	private final TextFieldWidgetExtension textFieldCruisingAltitude;
-	private final DashboardList departuresList;
-
-	private final MutableText cruisingAltitudeText = TranslationProvider.GUI_MTR_CRUISING_ALTITUDE.getMutableText();
-	private static final int PANELS_START = SQUARE_SIZE * 2 + TEXT_FIELD_PADDING;
-	private static final int SLIDER_WIDTH = 64;
-	private static final int MAX_TRAINS_PER_HOUR = 5;
-	private static final int DEFAULT_CRUISING_ALTITUDE = 256;
-	private static final int TRAIN_FREQUENCY_MULTIPLIER = 4;
+	private final UITextInput[] frequencies = new UITextInput[HOURS_PER_DAY];
+	private UITextInput cruisingAltitude, departureInput, departureSearch;
+	private UIWrappedText statusLabel;
+	private CheckControl repeat;
+	private Skin modeButton;
+	private UIContainer gameTimeSchedule, realTimeSchedule, departureRows;
+	private int departurePage;
+	private static final int DEPARTURES_PER_PAGE = 24;
 	private static final Long2LongAVLTreeMap DEPOT_GENERATION_START_TIME = new Long2LongAVLTreeMap();
 
-	public EditDepotScreen(Depot depot, TransportMode transportMode, ScreenExtension previousScreenExtension) {
+	public EditDepotScreen(Depot depot, TransportMode mode, ScreenExtension previousScreenExtension) {
 		super(depot, TranslationProvider.GUI_MTR_DEPOT_NAME, TranslationProvider.GUI_MTR_DEPOT_COLOR, previousScreenExtension);
+		this.mode = mode;
+		showScheduleControls = !mode.continuousMovement;
+	}
 
-		sliderX = GraphicsHolder.getTextWidth(getTimeString(0)) + TEXT_PADDING * 2;
-		sliderWidthWithText = SLIDER_WIDTH + TEXT_PADDING + GraphicsHolder.getTextWidth(getSliderString(0));
-		rightPanelsX = sliderX + SLIDER_WIDTH + TEXT_PADDING * 2 + GraphicsHolder.getTextWidth(getSliderString(1));
-		showScheduleControls = !transportMode.continuousMovement;
-		showCruisingAltitude = transportMode == TransportMode.AIRPLANE;
-		buttonUseRealTime = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_OFF.getMutableText(), button -> {
-			depot.setUseRealTime(!depot.getUseRealTime());
-			toggleRealTime();
+	@Override
+	protected void buildForm() {
+		final ScrollComponent general = buildNameTab();
+		button(general, TranslationProvider.GUI_MTR_EDIT_INSTRUCTIONS.getString(), () -> {
 			saveData();
-		});
-		buttonReset = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_RESET_SIGN.getMutableText(), button -> {
-			for (int i = 0; i < HOURS_PER_DAY; i++) {
-				sliders[i].setValue(0);
-			}
-			data.getRealTimeDepartures().clear();
-			updateList();
-			saveData();
-		});
-
-		for (int i = 0; i < HOURS_PER_DAY; i++) {
-			final int currentIndex = i;
-			sliders[currentIndex] = new WidgetShorterSlider(sliderX, SLIDER_WIDTH, MAX_TRAINS_PER_HOUR * 2, EditDepotScreen::getSliderString, value -> {
-				for (int j = 0; j < HOURS_PER_DAY; j++) {
-					if (j != currentIndex) {
-						sliders[j].setValue(value);
-					}
-				}
-			});
-		}
-		departuresList = new DashboardList(null, null, null, null, null, this::onDeleteDeparture, null, () -> "", text -> {
-		});
-
-		textFieldDeparture = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 25, TextCase.DEFAULT, "[^\\d:+* ]", "07:10:00 + 10 * 00:03:00");
-		buttonAddDeparture = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.literal("+"), button -> {
-			checkDeparture(textFieldDeparture.getText2(), true, false);
-			saveData();
-		});
-		buttonEditInstructions = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_EDIT_INSTRUCTIONS.getMutableText(), button -> {
-			saveData();
-			final ObjectArrayList<DashboardListItem> routes = new ObjectArrayList<>(MinecraftClientData.getFilteredDataSet(transportMode, MinecraftClientData.getDashboardInstance().routes));
+			final ObjectArrayList<DashboardListItem> routes = new ObjectArrayList<>(MinecraftClientData.getFilteredDataSet(mode, MinecraftClientData.getDashboardInstance().routes));
 			Collections.sort(routes);
 			MinecraftClient.getInstance().openScreen(new Screen(new DashboardListSelectorScreen(new ObjectImmutableList<>(routes), data.getRouteIds(), false, true, this)));
 		});
-		buttonInstantDeploy = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_INSTANT_DEPLOY.getMutableText(), button -> {
+		button(general, TranslationProvider.GUI_MTR_INSTANT_DEPLOY.getString(), () -> {
 			saveData();
-			final DepotOperationByIds depotOperationByIds = new DepotOperationByIds();
-			depotOperationByIds.addDepotId(depot.getId());
-			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotInstantDeploy(depotOperationByIds));
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotInstantDeploy(operation()));
 		});
-		buttonGenerateRoute = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_REFRESH_PATH.getMutableText(), button -> {
-			saveData();
-			final DepotOperationByIds depotOperationByIds = new DepotOperationByIds();
-			depotOperationByIds.addDepotId(depot.getId());
-			DEPOT_GENERATION_START_TIME.put(depot.getId(), System.currentTimeMillis());
-			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotGenerate(depotOperationByIds));
-		});
-		buttonClearTrains = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_CLEAR_VEHICLES.getMutableText(), button -> {
-			saveData();
-			final DepotOperationByIds depotOperationByIds = new DepotOperationByIds();
-			depotOperationByIds.addDepotId(depot.getId());
-			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotClear(depotOperationByIds));
-		});
-		checkboxRepeatIndefinitely = new CheckboxWidgetExtension(0, 0, 0, SQUARE_SIZE, true, button -> {
-			saveData();
-			final DepotOperationByIds depotOperationByIds = new DepotOperationByIds();
-			depotOperationByIds.addDepotId(depot.getId());
-			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotGenerate(depotOperationByIds));
-		});
-		checkboxRepeatIndefinitely.setMessage2(TranslationProvider.GUI_MTR_REPEAT_INDEFINITELY.getText());
-		textFieldCruisingAltitude = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 5, TextCase.DEFAULT, "[^-\\d]", String.valueOf(DEFAULT_CRUISING_ALTITUDE));
-	}
-
-	@Override
-	protected void init2() {
-		setPositionsAndInit(rightPanelsX, width / 4 * 3, width);
-
-		final int buttonWidth = (width - rightPanelsX) / 2;
-		IDrawing.setPositionAndWidth(buttonEditInstructions, rightPanelsX, PANELS_START, buttonWidth * 2);
-		IDrawing.setPositionAndWidth(buttonInstantDeploy, rightPanelsX, PANELS_START + SQUARE_SIZE, buttonWidth * 2);
-		IDrawing.setPositionAndWidth(buttonGenerateRoute, rightPanelsX, PANELS_START + SQUARE_SIZE * 2, buttonWidth * (showScheduleControls ? 1 : 2));
-		IDrawing.setPositionAndWidth(buttonClearTrains, rightPanelsX + buttonWidth, PANELS_START + SQUARE_SIZE * 2, buttonWidth);
-		IDrawing.setPositionAndWidth(checkboxRepeatIndefinitely, rightPanelsX, PANELS_START + SQUARE_SIZE * 3 + (showCruisingAltitude ? SQUARE_SIZE + TEXT_FIELD_PADDING : 0), buttonWidth * 2);
-		checkboxRepeatIndefinitely.setChecked(data.getRepeatInfinitely());
-
-		final int cruisingAltitudeTextWidth = GraphicsHolder.getTextWidth(cruisingAltitudeText) + TEXT_PADDING * 2;
-		IDrawing.setPositionAndWidth(textFieldCruisingAltitude, rightPanelsX + Math.min(cruisingAltitudeTextWidth, buttonWidth * 2 - SQUARE_SIZE * 3) + TEXT_FIELD_PADDING / 2, PANELS_START + SQUARE_SIZE * 3 + TEXT_FIELD_PADDING / 2, SQUARE_SIZE * 3 - TEXT_FIELD_PADDING);
-		textFieldCruisingAltitude.setText2(String.valueOf(data.getCruisingAltitude()));
-
+		button(general, TranslationProvider.GUI_MTR_REFRESH_PATH.getString(), this::generatePath);
 		if (showScheduleControls) {
-			for (WidgetShorterSlider slider : sliders) {
-				addChild(new ClickableWidget(slider));
+			button(general, TranslationProvider.GUI_MTR_CLEAR_VEHICLES.getString(), () -> {
+				saveData();
+				InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotClear(operation()));
+			});
+			repeat = checkbox(general, TranslationProvider.GUI_MTR_REPEAT_INDEFINITELY.getString(), data.getRepeatInfinitely() && canRepeatIndefinitely(), checked -> {
+				if (checked && !canRepeatIndefinitely()) repeat.setChecked(false);
+				else generatePath();
+			});
+		}
+		if (mode == TransportMode.AIRPLANE) cruisingAltitude = labeledField(general, TranslationProvider.GUI_MTR_CRUISING_ALTITUDE.getString(), String.valueOf(data.getCruisingAltitude()));
+		label(general, TranslationProvider.GUI_MTR_SIDINGS_IN_DEPOT.getString(data.savedRails.size()));
+		statusLabel = label(general, "");
+		if (!showScheduleControls) return;
+
+		final ScrollComponent schedule = addTab(tr("gui.mtr.depot_schedule"), SCHEDULE_ICON);
+		modeButton = buttonIn(row(schedule), scheduleMode(), 1F, () -> {
+			data.setUseRealTime(!data.getUseRealTime());
+			updateScheduleMode();
+			saveData();
+		});
+		button(schedule, TranslationProvider.GUI_MTR_RESET_SIGN.getString(), () -> {
+			for (UITextInput frequency : frequencies) frequency.setText("0");
+			data.getRealTimeDepartures().clear();
+			departurePage = 0;
+			rebuildDepartures();
+			saveData();
+		});
+		gameTimeSchedule = group(schedule);
+		label(gameTimeSchedule, TranslationProvider.GUI_MTR_VEHICLES_PER_HOUR.getString());
+		final UIContainer applyAll = row(gameTimeSchedule);
+		final UITextInput allFrequency = fieldIn(applyAll, "0", "", 0.5F);
+		buttonIn(applyAll, tr("gui.mtr.apply_all_frequencies"), 0.5F, () -> {
+			final double value = number(allFrequency, 0, 0, 2.5);
+			for (UITextInput input : frequencies) input.setText(String.valueOf(value));
+		});
+		for (int i = 0; i < HOURS_PER_DAY; i++) {
+			final UIContainer row = row(gameTimeSchedule);
+			final UIWrappedText hour = new UIWrappedText(getTimeString(i), false);
+			hour.setChildOf(row).setWidth(new RelativeConstraint(0.45F)).setY(new CenterConstraint()).setColor(new java.awt.Color(0x404040));
+			frequencies[i] = fieldIn(row, String.valueOf(data.getFrequency(i) / 4D), "", 0.55F);
+		}
+		realTimeSchedule = group(schedule);
+		final UIContainer addDeparture = row(realTimeSchedule);
+		departureInput = fieldIn(addDeparture, "", "07:10:00 + 10 * 00:03:00", 0.8F);
+		buttonIn(addDeparture, "+", 0.2F, () -> {
+			if (checkDeparture(departureInput.getText(), true, false)) {
+				departureInput.setText("");
+				saveData();
 			}
-		}
-		for (int i = 0; i < HOURS_PER_DAY; i++) {
-			sliders[i].setValue((int) data.getFrequency(i));
-		}
-
-		final int leftWidth = rightPanelsX - 1;
-		IDrawing.setPositionAndWidth(buttonUseRealTime, 0, 0, leftWidth - SQUARE_SIZE * 3);
-		IDrawing.setPositionAndWidth(buttonReset, leftWidth - SQUARE_SIZE * 3, 0, SQUARE_SIZE * 3);
-
-		departuresList.y = SQUARE_SIZE;
-		departuresList.height = height - SQUARE_SIZE * 2 - TEXT_FIELD_PADDING;
-		departuresList.width = leftWidth;
-		departuresList.init(this::addChild);
-
-		IDrawing.setPositionAndWidth(textFieldDeparture, TEXT_FIELD_PADDING / 2, height - SQUARE_SIZE - TEXT_FIELD_PADDING / 2, leftWidth - TEXT_FIELD_PADDING - SQUARE_SIZE);
-		addChild(new ClickableWidget(textFieldDeparture));
-		textFieldDeparture.setChangedListener2(text -> buttonAddDeparture.active = checkDeparture(text, false, false));
-		IDrawing.setPositionAndWidth(buttonAddDeparture, leftWidth - SQUARE_SIZE, height - SQUARE_SIZE - TEXT_FIELD_PADDING / 2, SQUARE_SIZE);
-		addChild(new ClickableWidget(buttonAddDeparture));
-		buttonAddDeparture.active = false;
-
-		addChild(new ClickableWidget(buttonEditInstructions));
-		addChild(new ClickableWidget(buttonInstantDeploy));
-		addChild(new ClickableWidget(buttonGenerateRoute));
-		if (showScheduleControls) {
-			addChild(new ClickableWidget(buttonUseRealTime));
-			addChild(new ClickableWidget(buttonReset));
-			addChild(new ClickableWidget(buttonClearTrains));
-			addChild(new ClickableWidget(checkboxRepeatIndefinitely));
-		}
-		if (showCruisingAltitude) {
-			addChild(new ClickableWidget(textFieldCruisingAltitude));
-		}
-
-		toggleRealTime();
+		});
+		departureSearch = field(realTimeSchedule, "", TranslationProvider.GUI_MTR_SEARCH.getString());
+		departureSearch.onUpdate(value -> {
+			departurePage = 0;
+			rebuildDepartures();
+			return Unit.INSTANCE;
+		});
+		departureRows = group(realTimeSchedule);
+		rebuildDepartures();
+		updateScheduleMode();
 	}
 
-	@Override
-	public void tick2() {
-		super.tick2();
-		departuresList.tick();
-		textFieldDeparture.tick2();
-		textFieldCruisingAltitude.tick2();
+	private UIContainer group(gg.essential.elementa.UIComponent parent) {
+		final UIContainer group = new UIContainer();
+		group.setChildOf(parent).setWidth(new RelativeConstraint()).setY(new SiblingConstraint(4)).setHeight(new ChildBasedSizeConstraint());
+		return group;
+	}
 
-		for (int i = 0; i < HOURS_PER_DAY; i++) {
-			data.setFrequency(i, sliders[i].getIntValue());
-		}
+	private String scheduleMode() {
+		return (data.getUseRealTime() ? TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_ON : TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_OFF).getString();
+	}
 
-		if (data.routes.isEmpty()) {
-			checkboxRepeatIndefinitely.visible = false;
+	private void updateScheduleMode() {
+		modeButton.setText(scheduleMode());
+		if (data.getUseRealTime()) {
+			gameTimeSchedule.hide(true);
+			realTimeSchedule.unhide(true);
 		} else {
-			final Route firstRoute = MinecraftClientData.getDashboardInstance().routeIdMap.get(Utilities.getElement(data.routes, 0).getId());
-			final Route lastRoute = MinecraftClientData.getDashboardInstance().routeIdMap.get(Utilities.getElement(data.routes, -1).getId());
-			checkboxRepeatIndefinitely.visible = firstRoute != null && lastRoute != null && !firstRoute.getRoutePlatforms().isEmpty() && !lastRoute.getRoutePlatforms().isEmpty() && Utilities.getElement(firstRoute.getRoutePlatforms(), 0).getPlatform().getId() == Utilities.getElement(lastRoute.getRoutePlatforms(), -1).getPlatform().getId();
+			gameTimeSchedule.unhide(true);
+			realTimeSchedule.hide(true);
 		}
 	}
 
-	@Override
-	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
-		renderBackground(graphicsHolder);
-		final GuiDrawing guiDrawing = new GuiDrawing(graphicsHolder);
-		guiDrawing.beginDrawingRectangle();
-		guiDrawing.drawRectangle(rightPanelsX - 1, 0, rightPanelsX, height, ARGB_WHITE_TRANSLUCENT);
-		guiDrawing.finishDrawingRectangle();
-		renderTextFields(graphicsHolder);
-
-		if (showScheduleControls && data.getUseRealTime()) {
-			departuresList.render(graphicsHolder);
-		}
-
-		final int lineHeight = Math.min(SQUARE_SIZE, (height - SQUARE_SIZE * 2) / HOURS_PER_DAY);
-		for (int i = 0; i < HOURS_PER_DAY; i++) {
-			if (showScheduleControls && !data.getUseRealTime()) {
-				graphicsHolder.drawText(getTimeString(i), TEXT_PADDING, SQUARE_SIZE * 2 + lineHeight * i + (int) ((lineHeight - TEXT_HEIGHT) / 2F), ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			}
-			sliders[i].setY2(SQUARE_SIZE * 2 + lineHeight * i);
-			sliders[i].setHeight(lineHeight);
-		}
-
-		super.render(graphicsHolder, mouseX, mouseY, delta);
-
-		final int yStartRightPane = PANELS_START + SQUARE_SIZE * (checkboxRepeatIndefinitely.visible ? 4 : 3) + (showCruisingAltitude ? SQUARE_SIZE + TEXT_FIELD_PADDING : 0) + TEXT_PADDING;
-		if (showCruisingAltitude) {
-			graphicsHolder.drawText(cruisingAltitudeText, rightPanelsX + TEXT_PADDING, PANELS_START + SQUARE_SIZE * 3 + TEXT_PADDING + TEXT_FIELD_PADDING / 2, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-		}
-		graphicsHolder.drawText(TranslationProvider.GUI_MTR_SIDINGS_IN_DEPOT.getMutableText(data.savedRails.size()), rightPanelsX + TEXT_PADDING, yStartRightPane, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-
-		// Temporary workaround to get the latest depot path generation status
-		final Depot newDepot = MinecraftClientData.getDashboardInstance().depotIdMap.get(data.getId());
-		if (newDepot != null) {
-			final String[] stringSplit = getSuccessfulSegmentsText(newDepot).split("\\|");
-			for (int i = 0; i < stringSplit.length; i++) {
-				graphicsHolder.drawText(stringSplit[i], rightPanelsX + TEXT_PADDING, yStartRightPane + SQUARE_SIZE * 2 + (TEXT_HEIGHT + TEXT_PADDING) * i, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			}
-		}
-
-		if (showScheduleControls && !data.getUseRealTime()) {
-			graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_GAME_TIME.getMutableText(), sliderX / 2, SQUARE_SIZE + TEXT_PADDING, ARGB_LIGHT_GRAY);
-			graphicsHolder.drawCenteredText(TranslationProvider.GUI_MTR_VEHICLES_PER_HOUR.getMutableText(), sliderX + sliderWidthWithText / 2, SQUARE_SIZE + TEXT_PADDING, ARGB_LIGHT_GRAY);
-		}
-	}
-
-	@Override
-	public void mouseMoved2(double mouseX, double mouseY) {
-		departuresList.mouseMoved(mouseX, mouseY);
-	}
-
-	@Override
-	public boolean mouseScrolled2(double mouseX, double mouseY, double amount) {
-		departuresList.mouseScrolled(mouseX, mouseY, amount);
-		return super.mouseScrolled2(mouseX, mouseY, amount);
-	}
-
-	@Override
-	protected void saveData() {
-		super.saveData();
-		data.setRepeatInfinitely(checkboxRepeatIndefinitely.visible && checkboxRepeatIndefinitely.isChecked2());
-		try {
-			data.setCruisingAltitude(Integer.parseInt(textFieldCruisingAltitude.getText2()));
-		} catch (Exception e) {
-			Init.LOGGER.error("", e);
-			data.setCruisingAltitude(DEFAULT_CRUISING_ALTITUDE);
-		}
-		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addDepot(data)));
-	}
-
-	private void toggleRealTime() {
-		for (final WidgetShorterSlider slider : sliders) {
-			slider.visible = !data.getUseRealTime();
-		}
-		departuresList.x = data.getUseRealTime() ? 0 : width;
-		textFieldDeparture.setX2(data.getUseRealTime() ? TEXT_FIELD_PADDING / 2 : width);
-		buttonAddDeparture.visible = data.getUseRealTime();
-		buttonUseRealTime.setMessage2((data.getUseRealTime() ? TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_ON : TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_OFF).getText());
-		updateList();
-	}
-
-	private void onDeleteDeparture(DashboardListItem dashboardListItem, int index) {
-		checkDeparture(dashboardListItem.getName(false), false, true);
-		saveData();
-	}
-
-	private void updateList() {
-		final ObjectArrayList<DashboardListItem> departureData = new ObjectArrayList<>();
+	private void rebuildDepartures() {
+		departureRows.clearChildren();
+		final ObjectArrayList<String> departures = new ObjectArrayList<>();
 		final long offset = System.currentTimeMillis() / MILLIS_PER_DAY * MILLIS_PER_DAY;
 		data.getRealTimeDepartures().longStream().mapToObj(departure -> {
 			final Calendar calendar = Calendar.getInstance();
 			calendar.setTimeInMillis(departure + offset);
 			return calendar;
-		}).sorted(Comparator.comparingInt(calendar -> {
-			final int hour = calendar.get(Calendar.HOUR_OF_DAY);
-			final int minute = calendar.get(Calendar.MINUTE);
-			final int second = calendar.get(Calendar.SECOND);
-			return hour * 3600 + minute * 60 + second;
-		})).forEach(calendar -> {
-			final int hour = calendar.get(Calendar.HOUR_OF_DAY);
-			final int minute = calendar.get(Calendar.MINUTE);
-			final int second = calendar.get(Calendar.SECOND);
-			departureData.add(new DashboardListItem(0, String.format("%2s:%2s:%2s", hour, minute, second).replace(' ', '0'), 0));
+		}).sorted(Comparator.comparingInt(calendar -> calendar.get(Calendar.HOUR_OF_DAY) * 3600 + calendar.get(Calendar.MINUTE) * 60 + calendar.get(Calendar.SECOND))).forEach(calendar -> {
+			final String time = String.format("%02d:%02d:%02d", calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), calendar.get(Calendar.SECOND));
+			if (time.contains(departureSearch.getText())) departures.add(time);
 		});
-		departuresList.setData(departureData, false, false, false, false, false, true);
+		final int pages = Math.max(1, (departures.size() + DEPARTURES_PER_PAGE - 1) / DEPARTURES_PER_PAGE);
+		departurePage = Math.max(0, Math.min(departurePage, pages - 1));
+		final UIContainer navigation = row(departureRows);
+		buttonIn(navigation, "‹", 0.25F, () -> { departurePage--; rebuildDepartures(); });
+		final UIWrappedText page = new UIWrappedText((departurePage + 1) + " / " + pages, false);
+		page.setChildOf(navigation).setX(new SiblingConstraint()).setY(new CenterConstraint()).setWidth(new RelativeConstraint(0.5F)).setColor(new java.awt.Color(0x404040));
+		buttonIn(navigation, "›", 0.25F, () -> { departurePage++; rebuildDepartures(); });
+		for (int i = departurePage * DEPARTURES_PER_PAGE; i < Math.min(departures.size(), (departurePage + 1) * DEPARTURES_PER_PAGE); i++) {
+			final String time = departures.get(i);
+			final UIContainer row = row(departureRows);
+			new UIWrappedText(time, false).setChildOf(row).setWidth(new RelativeConstraint(0.8F)).setY(new CenterConstraint()).setColor(new java.awt.Color(0x404040));
+			buttonIn(row, "×", 0.2F, () -> {
+				checkDeparture(time, false, true);
+				saveData();
+			});
+		}
+	}
+
+	@Override
+	public void tick2() {
+		if (statusLabel == null) return;
+		final Depot latest = MinecraftClientData.getDashboardInstance().depotIdMap.get(data.getId());
+		final String status = latest == null ? "" : getSuccessfulSegmentsText(latest).replace('|', '\n');
+		if (!status.equals(statusLabel.getText())) statusLabel.setText(status);
+	}
+
+	private DepotOperationByIds operation() {
+		final DepotOperationByIds operation = new DepotOperationByIds();
+		operation.addDepotId(data.getId());
+		return operation;
+	}
+
+	private void generatePath() {
+		saveData();
+		DEPOT_GENERATION_START_TIME.put(data.getId(), System.currentTimeMillis());
+		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotGenerate(operation()));
+	}
+
+	@Override
+	protected void saveData() {
+		super.saveData();
+		if (repeat != null) {
+			data.setRepeatInfinitely(canRepeatIndefinitely() && repeat.isChecked());
+			for (int i = 0; i < frequencies.length; i++) {
+				data.setFrequency(i, (int) Math.round(number(frequencies[i], data.getFrequency(i) / 4D, 0, 2.5) * 4));
+			}
+		}
+		if (cruisingAltitude != null) data.setCruisingAltitude((int) number(cruisingAltitude, data.getCruisingAltitude(), -9999, 99999));
+		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addDepot(data)));
+	}
+
+	private boolean canRepeatIndefinitely() {
+		if (data.routes.isEmpty()) return false;
+		final Route firstRoute = MinecraftClientData.getDashboardInstance().routeIdMap.get(Utilities.getElement(data.routes, 0).getId());
+		final Route lastRoute = MinecraftClientData.getDashboardInstance().routeIdMap.get(Utilities.getElement(data.routes, -1).getId());
+		if (firstRoute == null || lastRoute == null || firstRoute.getRoutePlatforms().isEmpty() || lastRoute.getRoutePlatforms().isEmpty()) return false;
+		final Platform firstPlatform = Utilities.getElement(firstRoute.getRoutePlatforms(), 0).getPlatform();
+		final Platform lastPlatform = Utilities.getElement(lastRoute.getRoutePlatforms(), -1).getPlatform();
+		return firstPlatform != null && lastPlatform != null && firstPlatform.getId() == lastPlatform.getId();
 	}
 
 	private boolean checkDeparture(String text, boolean addToList, boolean removeFromList) {
@@ -354,7 +258,7 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> {
 				} else {
 					data.getRealTimeDepartures().removeAll(newDepartures);
 				}
-				updateList();
+				rebuildDepartures();
 			}
 
 			return true;
@@ -398,16 +302,6 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> {
 		return stringBuilder.toString();
 	}
 
-	private static String getSliderString(int value) {
-		final String headwayText;
-		if (value == 0) {
-			headwayText = "";
-		} else {
-			headwayText = " (" + Utilities.round((float) TRAIN_FREQUENCY_MULTIPLIER * Init.SECONDS_PER_MC_HOUR / value, 1) + TranslationProvider.GUI_MTR_S.getString() + ")";
-		}
-		return value / (float) TRAIN_FREQUENCY_MULTIPLIER + TranslationProvider.GUI_MTR_TPH.getString() + headwayText;
-	}
-
 	private static String getTimeString(int hour) {
 		final String hourString = StringUtils.leftPad(String.valueOf(hour), 2, "0");
 		return String.format("%s:00-%s:59", hourString, hourString);
@@ -433,6 +327,7 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> {
 		String previousRouteName = "";
 		for (final Route route : depot.routes) {
 			for (final RoutePlatformData routePlatform : route.getRoutePlatforms()) {
+				if (routePlatform.platform == null) continue;
 				final long thisId = routePlatform.platform.getId();
 				if (previousId == lastGeneratedFailedStartId && thisId == lastGeneratedFailedEndId) {
 					return IGui.formatStationName(previousRouteName);

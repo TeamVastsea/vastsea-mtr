@@ -20,10 +20,14 @@
 
 ### 第二批 · GUI 模块
 
-| 新特性     | 功能说明及上游状态                         | 官方版本 | 回移难度 | 优先级 | 上游来源                                                                                             | Vastsea 状态 |
-|------------|--------------------------------------------|----------|----------|--------|------------------------------------------------------------------------------------------------------|--------------|
-| 全新 GUI   | 重新设计线路、车站、站台、车辆段等配置界面 | Beta 1   | 高       | P2     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/6d333ecf081d) | 待实现       |
-| 车辆选择器 | 增加分类及筛选能力，便于管理大型资源包     | Beta 1   | 中       | P1     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/1279790aaade) | 待实现       |
+| 新特性     | 功能说明及上游状态                         | 官方版本 | 回移难度 | 优先级 | 上游来源                                                                                             | Vastsea 状态         |
+|------------|--------------------------------------------|----------|----------|--------|------------------------------------------------------------------------------------------------------|----------------------|
+| 全新 GUI   | 重新设计线路、车站、站台、车辆段等配置界面 | Beta 1   | 高       | P2     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/6d333ecf081d) | 已实现，待游戏内验证 |
+| 车辆选择器 | 增加分类及筛选能力，便于管理大型资源包     | Beta 1   | 中       | P1     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/1279790aaade) | 已实现，待游戏内验证 |
+
+GUI 回移说明：Forge 1.20.1 已引入 Elementa 714 和 UniversalCraft 436，并在原仪表板入口默认启用新版库存式窗口、物品图标页签、滚动表单、HSV 颜色选择器及数值输入组件。线路、车站、站台、车辆段和停车线配置使用 Elementa；车辆选择器使用新版式深色三栏布局与 Elementa 滚动列表。保留简体中文及资源包标签筛选、编组操作和已有数据包协议。
+
+验证范围：Forge 1.20.1 客户端使用临时数据完成全部六类页面、车站配色及出入口、车辆段发车计划和停车线手动驾驶页的渲染冒烟测试，并验证了输入和页签操作。真实存档中配置保存、联机同步和长期运行仍需验证。
 
 ### 第二批 · 铁路指示牌模块
 
@@ -98,7 +102,7 @@
 | Stonecutter 多版本构建 | 官方采用新的多版本构建体系，回移时需要适配现有 Gradle monorepo        |
 | Mojang 官方映射        | Java 类、方法及 Minecraft API 存在映射差异                            |
 | NeoForge 支持          | 需要将相关 API 适配至 Forge 1.20.1                                    |
-| Elementa UI 库         | 新版界面迁移涉及额外依赖和组件体系                                    |
+| Elementa UI 库         | 已接入 Elementa 714、UniversalCraft 436，并复用现有私有 Kotlin 运行库 |
 | OBJ 与渲染管线重构     | 与 Vastsea 已实现的 GPU 实例化、Distant Horizons 远景渲染存在潜在冲突 |
 
 ## 追踪入口

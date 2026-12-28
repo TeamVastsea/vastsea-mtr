@@ -65,6 +65,7 @@ public class WidgetShorterSlider extends SliderWidgetExtension implements IGui {
 
 	@Override
 	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
+		if (!visible) return;
 		final boolean isHovered = isHovered();
 
 		final GuiDrawing guiDrawing = new GuiDrawing(graphicsHolder);
