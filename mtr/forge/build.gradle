@@ -28,7 +28,14 @@ sourceSets.main.resources { srcDir "src/generated/resources" }
 sourceSets.create("devLibraries")
 final devLibraryDirectory = layout.buildDirectory.dir("generated/devLibraries")
 final unpackDevLibraries = tasks.register("unpackDevLibraries", Sync) {
-	from { configurations.shadowImplementation.collect { zipTree(it) } }
+	from {
+		configurations.shadowImplementation.findAll { !it.name.startsWith("universalcraft-") }.collect { zipTree(it) }
+	}
+	// The published UniversalCraft Forge artifact uses SRG members. In dev use the
+	// named artifact provided by the mod dependency remapping transform.
+	from {
+		configurations.runtimeClasspath.findAll { it.name.startsWith("universalcraft-") || it.name.startsWith("kotlin-stdlib-") }.collect { zipTree(it) }
+	}
 	into devLibraryDirectory
 	exclude "META-INF/**", "module-info.class"
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -150,6 +157,8 @@ if (minecraftVersion == "1.20.1") {
 dependencies {
 	annotationProcessor "org.spongepowered:mixin:+:processor"
 	shadowImplementation "org.mtr:Minecraft-Mappings-forge-${minecraftVersion}:0.0.1-dev"
+	modImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
+	shadowImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
 
 	if (minecraftVersion == "1.20.1") {
 		// Distant Horizons API 7.4.0, supplied at runtime by the optional client mod.
