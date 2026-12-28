@@ -1,97 +1,47 @@
 package org.mtr.mod.screen;
 
+import gg.essential.elementa.components.ScrollComponent;
+import gg.essential.elementa.components.input.UITextInput;
+import kotlin.Unit;
 import org.mtr.core.data.NameColorDataBase;
-import org.mtr.core.tool.Utilities;
-import org.mtr.mapping.holder.ClickableWidget;
-import org.mtr.mapping.holder.MutableText;
-import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.ScreenExtension;
-import org.mtr.mapping.mapper.TextFieldWidgetExtension;
-import org.mtr.mapping.tool.TextCase;
-import org.mtr.mod.client.IDrawing;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
 
-public abstract class EditNameColorScreenBase<T extends NameColorDataBase> extends MTRScreenBase implements Utilities, IGui {
-
-	private int nameStart;
-	private int colorStart;
-	private int colorEnd;
-	private int headerOffset;
-	private boolean initialized;
+public abstract class EditNameColorScreenBase<T extends NameColorDataBase> extends ElementaFormScreen {
 
 	protected final T data;
-	private final MutableText nameText;
-	private final MutableText colorText;
-
-	private final TextFieldWidgetExtension textFieldName;
-	private final WidgetColorSelector colorSelector;
+	private final TranslationProvider.TranslationHolder nameKey, colorKey;
+	private UITextInput nameInput;
+	private int selectedColor;
 
 	public EditNameColorScreenBase(T data, TranslationProvider.TranslationHolder nameKey, TranslationProvider.TranslationHolder colorKey, ScreenExtension previousScreenExtension) {
 		super(previousScreenExtension);
 		this.data = data;
-		nameText = nameKey.getMutableText();
-		colorText = colorKey.getMutableText();
-
-		textFieldName = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 1024, TextCase.DEFAULT, null, null);
-		colorSelector = new WidgetColorSelector(this, true, () -> {
-		});
+		this.nameKey = nameKey;
+		this.colorKey = colorKey;
+		selectedColor = data.getColor();
 	}
 
-	@Override
-	public void tick2() {
-		textFieldName.tick2();
+	protected final ScrollComponent buildNameTab() {
+		final ScrollComponent page = addTab(IGui.formatStationName(IGui.textOrUntitled(data.getName())), GENERAL_ICON);
+		nameInput = labeledField(page, nameKey.getString(), data.getName());
+		nameInput.onUpdate(name -> {
+			setTabTitle(0, IGui.formatStationName(IGui.textOrUntitled(name)));
+			return Unit.INSTANCE;
+		});
+		colorTab(colorKey.getString(), selectedColor, color -> selectedColor = color);
+		return page;
+	}
+
+	protected void saveData() {
+		if (nameInput != null) data.setName(nameInput.getText());
+		data.setColor(selectedColor);
 	}
 
 	@Override
 	public void onClose2() {
 		saveData();
 		super.onClose2();
-	}
-
-	@Override
-	public boolean isPauseScreen2() {
-		return false;
-	}
-
-	protected void setPositionsAndInit(int nameStart, int colorStart, int colorEnd) {
-		setPositionsAndInit(nameStart, colorStart, colorEnd, 0);
-	}
-
-	protected void setPositionsAndInit(int nameStart, int colorStart, int colorEnd, int headerOffset) {
-		this.headerOffset = headerOffset;
-		this.nameStart = nameStart;
-		this.colorStart = colorStart;
-		this.colorEnd = colorEnd;
-
-		super.init2();
-		final int yStart = headerOffset + SQUARE_SIZE + TEXT_FIELD_PADDING / 2;
-		IDrawing.setPositionAndWidth(textFieldName, nameStart + TEXT_FIELD_PADDING / 2, yStart, colorStart - nameStart - TEXT_FIELD_PADDING);
-		IDrawing.setPositionAndWidth(colorSelector, colorStart + TEXT_FIELD_PADDING / 2, yStart, colorEnd - colorStart - TEXT_FIELD_PADDING);
-
-		if (!initialized) {
-			textFieldName.setText2(data.getName());
-			colorSelector.setColor(data.getColor());
-			initialized = true;
-		}
-
-		addChild(new ClickableWidget(textFieldName));
-		addChild(new ClickableWidget(colorSelector));
-	}
-
-	protected void setNameColorVisible(boolean visible) {
-		textFieldName.visible = visible;
-		colorSelector.visible = visible;
-	}
-
-	protected void renderTextFields(GraphicsHolder graphicsHolder) {
-		if (!textFieldName.visible) return;
-		graphicsHolder.drawCenteredText(nameText, (nameStart + colorStart) / 2, headerOffset + TEXT_PADDING, ARGB_WHITE);
-		graphicsHolder.drawCenteredText(colorText, (colorStart + colorEnd) / 2, headerOffset + TEXT_PADDING, ARGB_WHITE);
-	}
-
-	protected void saveData() {
-		data.setName(textFieldName.getText2());
-		data.setColor(colorSelector.getColor());
 	}
 }

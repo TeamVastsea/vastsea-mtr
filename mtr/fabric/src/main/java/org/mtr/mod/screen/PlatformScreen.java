@@ -1,108 +1,105 @@
 package org.mtr.mod.screen;
 
-import org.mtr.core.data.*;
+import gg.essential.elementa.components.ScrollComponent;
+import gg.essential.elementa.components.UIBlock;
+import gg.essential.elementa.components.UIContainer;
+import gg.essential.elementa.components.UIWrappedText;
+import gg.essential.elementa.components.input.UITextInput;
+import gg.essential.elementa.constraints.*;
+import kotlin.Unit;
+import org.mtr.core.data.Platform;
+import org.mtr.core.data.Route;
+import org.mtr.core.data.RoutePlatformData;
+import org.mtr.core.data.TransportMode;
 import org.mtr.core.operation.UpdateDataRequest;
-import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
-import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import org.mtr.mapping.holder.ClickableWidget;
-import org.mtr.mapping.mapper.ButtonWidgetExtension;
-import org.mtr.mapping.mapper.TextHelper;
-import org.mtr.mod.client.IDrawing;
-import java.util.Collections;
-import org.mtr.mapping.holder.MutableText;
-import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.ScreenExtension;
 import org.mtr.mod.InitClient;
 import org.mtr.mod.client.MinecraftClientData;
+import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
 import org.mtr.mod.packet.PacketUpdateData;
 
-public class PlatformScreen extends SavedRailScreenBase<Platform, Station> {
+import java.awt.Color;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
-	private static final MutableText DWELL_TIME_TEXT = TranslationProvider.GUI_MTR_DWELL_TIME.getMutableText();
-	private static final MutableText ROUTES_AT_PLATFORM_TEXT = TranslationProvider.GUI_MTR_ROUTES_AT_PLATFORM.getMutableText();
-	private final ObjectOpenHashSet<Route> routes = new ObjectOpenHashSet<>();
-	private final DashboardList routeList;
-	private final ButtonWidgetExtension buttonDone;
-	private String routeSearch = "";
+public class PlatformScreen extends ElementaFormScreen {
 
-	public PlatformScreen(Platform savedRailBase, TransportMode transportMode, ScreenExtension previousScreenExtension) {
-		super(savedRailBase, transportMode, previousScreenExtension, DWELL_TIME_TEXT, ROUTES_AT_PLATFORM_TEXT);
+	private final Platform platform;
+	private final TransportMode transportMode;
+	private final List<Route> routes = new ArrayList<>();
+	private UITextInput name, dwellMinutes, dwellSeconds;
+	private UIContainer routeRows;
 
-		routeList = new DashboardList(null, null, null, null, null, null, null, () -> routeSearch, value -> routeSearch = value);
-		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
+	public PlatformScreen(Platform platform, TransportMode transportMode, ScreenExtension previousScreenExtension) {
+		super(previousScreenExtension);
+		this.platform = platform;
+		this.transportMode = transportMode;
 		for (Route route : MinecraftClientData.getDashboardInstance().routes) {
-			for (RoutePlatformData routePlat : route.getRoutePlatforms()) {
-				if (routePlat.getPlatform() != null && routePlat.getPlatform().getId() == savedRailBase.getId()) {
+			for (RoutePlatformData routePlatform : route.getRoutePlatforms()) {
+				if (routePlatform.getPlatform() != null && routePlatform.getPlatform().getId() == platform.getId()) {
 					routes.add(route);
+					break;
 				}
 			}
 		}
+		Collections.sort(routes);
 	}
 
 	@Override
-	protected void init2() {
-		super.init2();
-		sliderDwellTimeMin.setY2(SQUARE_SIZE * 2 + TEXT_FIELD_PADDING);
-		sliderDwellTimeMin.setValue((int) Math.floor(savedRailBase.getDwellTime() / 1000F / SECONDS_PER_MINUTE));
-		sliderDwellTimeSec.setY2(SQUARE_SIZE * 5 / 2 + TEXT_FIELD_PADDING);
-		sliderDwellTimeSec.setValue((int) ((savedRailBase.getDwellTime() / 500) % (SECONDS_PER_MINUTE * 2)));
-		routeList.x = SQUARE_SIZE;
-		routeList.y = SQUARE_SIZE * (showScheduleControls ? 5 : 3);
-		routeList.width = width - SQUARE_SIZE * 2;
-		routeList.height = height - routeList.y - SQUARE_SIZE * 2;
-		routeList.init(this::addChild);
-		final ObjectArrayList<DashboardListItem> items = new ObjectArrayList<>();
+	protected void buildForm() {
+		final ScrollComponent page = addTab(title(platform.getName()), GENERAL_ICON);
+		name = labeledField(page, TranslationProvider.GUI_MTR_PLATFORM_NUMBER.getString(), platform.getName());
+		name.onUpdate(value -> {
+			setTabTitle(0, title(value));
+			return Unit.INSTANCE;
+		});
+		if (!transportMode.continuousMovement) {
+			label(page, TranslationProvider.GUI_MTR_DWELL_TIME.getString());
+			dwellMinutes = numberField(page, TranslationProvider.GUI_MTR_MINUTES.getString(""), platform.getDwellTime() / 60000, 1, 0, 10);
+			dwellSeconds = numberField(page, TranslationProvider.GUI_MTR_SECONDS.getString(""), platform.getDwellTime() % 60000 / 1000D, 0.5, 0, 59.5);
+		}
+		label(page, TranslationProvider.GUI_MTR_ROUTES_AT_PLATFORM.getString());
+		final UITextInput search = field(page, "", TranslationProvider.GUI_MTR_SEARCH.getString());
+		routeRows = new UIContainer();
+		routeRows.setChildOf(page).setY(new SiblingConstraint(4)).setWidth(new RelativeConstraint()).setHeight(new ChildBasedSizeConstraint());
+		search.onUpdate(text -> {
+			updateRoutes(text);
+			return Unit.INSTANCE;
+		});
+		updateRoutes("");
+	}
+
+	private void updateRoutes(String search) {
+		routeRows.clearChildren();
 		for (Route route : routes) {
-			items.add(new DashboardListItem(route.getId(), route.getName() + " " + route.getRouteNumber(), route.getColor()));
+			final String routeName = IGui.formatStationName(route.getName() + " " + route.getRouteNumber()).trim();
+			if (!routeName.toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))) continue;
+			final UIContainer row = new UIContainer();
+			row.setChildOf(routeRows).setY(new SiblingConstraint(3)).setWidth(new RelativeConstraint()).setHeight(new ChildBasedSizeConstraint());
+			new UIBlock(new Color(route.getColor() & 0xFFFFFF)).setChildOf(row).setWidth(new PixelConstraint(8)).setHeight(new PixelConstraint(8));
+			new UIWrappedText(routeName, false).setChildOf(row).setX(new PixelConstraint(12))
+					.setWidth(new SubtractiveConstraint(new RelativeConstraint(), new PixelConstraint(12))).setColor(new Color(0x404040));
 		}
-		Collections.sort(items);
-		routeList.setData(items, false, false, false, false, false, false);
-		IDrawing.setPositionAndWidth(buttonDone, SQUARE_SIZE, height - SQUARE_SIZE, width - SQUARE_SIZE * 2);
-		addChild(new ClickableWidget(buttonDone));
 	}
 
-	@Override
-	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
-		super.render(graphicsHolder, mouseX, mouseY, delta);
-		if (showScheduleControls) {
-			drawSavedRailLabel(graphicsHolder, DWELL_TIME_TEXT, SQUARE_SIZE * 2 + TEXT_FIELD_PADDING + TEXT_PADDING);
-		}
-
-		graphicsHolder.drawText(ROUTES_AT_PLATFORM_TEXT, SQUARE_SIZE, routeList.y - TEXT_HEIGHT - TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-		routeList.render(graphicsHolder);
-	}
-
-	@Override
-	public void tick2() {
-		super.tick2();
-		routeList.tick();
-	}
-
-	@Override
-	public void mouseMoved2(double mouseX, double mouseY) {
-		routeList.mouseMoved(mouseX, mouseY);
-	}
-
-	@Override
-	public boolean mouseScrolled2(double mouseX, double mouseY, double amount) {
-		routeList.mouseScrolled(mouseX, mouseY, amount);
-		return super.mouseScrolled2(mouseX, mouseY, amount);
+	private String title(String value) {
+		return (IGui.formatStationName(platform.getStationName()) + "  " + TranslationProvider.GUI_MTR_PLATFORM.getString(value)).trim();
 	}
 
 	@Override
 	public void onClose2() {
-		final int minutes = sliderDwellTimeMin.getIntValue();
-		final float second = sliderDwellTimeSec.getIntValue() / 2F;
-		if (showScheduleControls) savedRailBase.setDwellTime((long) ((second + (long) minutes * SECONDS_PER_MINUTE) * 1000));
-
-		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addPlatform(savedRailBase)));
-
+		if (name != null) {
+			platform.setName(name.getText());
+			if (dwellMinutes != null) {
+				final double minutes = number(dwellMinutes, platform.getDwellTime() / 60000, 0, 10);
+				final double seconds = number(dwellSeconds, platform.getDwellTime() % 60000 / 1000D, 0, 59.5);
+				platform.setDwellTime(Math.max(500, Math.round(Math.min(600, minutes * 60 + seconds) * 2) * 500));
+			}
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addPlatform(platform)));
+		}
 		super.onClose2();
-	}
-
-	@Override
-	protected TranslationProvider.TranslationHolder getNumberStringKey() {
-		return TranslationProvider.GUI_MTR_PLATFORM_NUMBER;
 	}
 }

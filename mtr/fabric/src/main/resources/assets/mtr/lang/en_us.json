@@ -1,4 +1,5 @@
 {
+	"gui.mtr.apply_all_frequencies": "Apply to all hours",
 	"gui.mtr.clear_filters": "Clear Filters",
 	"gui.mtr.depot_schedule": "Schedule",
 	"gui.mtr.filters": "Filters",
