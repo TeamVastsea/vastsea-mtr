@@ -127,4 +127,14 @@ public class Client extends ClientSchema {
 		keepIds.clear();
 		return hasUpdate;
 	}
+
+	public void removeVehicleUpdate(long vehicleId) {
+		vehicleUpdates.remove(vehicleId);
+		keepVehicleIds.remove(vehicleId);
+	}
+
+	public boolean hasVehicleUpdate(long vehicleId) {
+		return vehicleUpdates.containsKey(vehicleId);
+	}
+
 }

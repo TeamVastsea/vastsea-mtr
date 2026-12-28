@@ -243,7 +243,7 @@ public final class Siding extends SidingSchema implements Utilities {
 		SidingPathFinder.findPathTick(pathMainRouteToSiding, sidingPathFinderMainRouteToSiding, area == null ? 0 : area.getCruisingAltitude(), () -> {
 			if (area != null) {
 				if (SidingPathFinder.overlappingPaths(area.getPath(), pathMainRouteToSiding)) {
-					pathMainRouteToSiding.removeFirst();
+					pathMainRouteToSiding.remove(0);
 				}
 			}
 			finishGeneratingPath(false);
@@ -265,10 +265,31 @@ public final class Siding extends SidingSchema implements Utilities {
 	}
 
 	public void initVehiclePositions(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> vehiclePositions) {
-		vehicles.forEach(vehicle -> vehicle.initVehiclePositions(vehiclePositions));
+		if (!org.mtr.core.timetable.DepotTimetables.controls(this)) vehicles.forEach(vehicle -> vehicle.initVehiclePositions(vehiclePositions));
+	}
+
+	/**
+	 * Create a stationary formation on the siding's own rail. It can be displayed
+	 * even if there is no generated route or timetable journey.
+	 */
+	@Nullable
+	public Vehicle createTimetableParkedVehicle() {
+		if (area == null || defaultPathData == null || vehicleCars.isEmpty()) return null;
+		final ObjectArrayList<PathData> emptyPath = new ObjectArrayList<>();
+		final VehicleExtraData extra = VehicleExtraData.create(area.getId(), id, railLength, vehicleCars,
+				emptyPath, emptyPath, emptyPath, defaultPathData, false, acceleration, deceleration,
+				false, maxManualSpeed, manualToAutomaticTime);
+		return new Vehicle(extra, this, transportMode, data);
 	}
 
 	public void simulateTrain(long millisElapsed, @Nullable ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions) {
+		if (org.mtr.core.timetable.DepotTimetables.controls(this)) {
+			if (vehiclePositions != null && vehiclePositions.size() > 1) {
+				org.mtr.core.timetable.DepotTimetables.tick(this, millisElapsed, vehiclePositions);
+			}
+			return;
+		}
+		org.mtr.core.timetable.DepotTimetables.releaseParkedVehicle(this);
 		vehicleTimesAlongRoute.clear();
 
 		if (area == null) {
@@ -373,7 +394,7 @@ public final class Siding extends SidingSchema implements Utilities {
 	}
 
 	public void updateVehicleRidingEntities(long vehicleId, ObjectArrayList<VehicleRidingEntity> vehicleRidingEntities) {
-		for (final Vehicle vehicle : vehicles) {
+		for (final Vehicle vehicle : org.mtr.core.timetable.DepotTimetables.controls(this) ? org.mtr.core.timetable.DepotTimetables.vehicles(this) : vehicles) {
 			if (vehicle.getId() == vehicleId) {
 				vehicle.updateRidingEntities(vehicleRidingEntities);
 				break;
@@ -386,10 +407,11 @@ public final class Siding extends SidingSchema implements Utilities {
 	}
 
 	public void iterateVehiclesAndRidingEntities(BiConsumer<VehicleExtraData, VehicleRidingEntity> consumer) {
-		vehicles.forEach(vehicle -> vehicle.vehicleExtraData.iterateRidingEntities(vehicleRidingEntity -> consumer.accept(vehicle.vehicleExtraData, vehicleRidingEntity)));
+		(org.mtr.core.timetable.DepotTimetables.controls(this) ? org.mtr.core.timetable.DepotTimetables.vehicles(this) : vehicles).forEach(vehicle -> vehicle.vehicleExtraData.iterateRidingEntities(vehicleRidingEntity -> consumer.accept(vehicle.vehicleExtraData, vehicleRidingEntity)));
 	}
 
 	public void getArrivals(long currentMillis, Platform platform, long count, ObjectArrayList<ArrivalResponse> arrivalResponseList) {
+ if (org.mtr.core.timetable.DepotTimetables.controls(this)) return;
 		final long[] maxArrivalAndCount = {0, 0};
 		final ObjectArrayList<ArrivalResponse> tempArrivalResponseList = new ObjectArrayList<>();
 
@@ -715,18 +737,18 @@ public final class Siding extends SidingSchema implements Utilities {
 			final double totalVehicleLength = getTotalVehicleLength(vehicleCars);
 
 			if (SidingPathFinder.overlappingPaths(pathSidingToMainRoute, pathMainRoute)) {
-				final PathData pathData = pathMainRoute.removeFirst();
+				final PathData pathData = pathMainRoute.remove(0);
 				if (area.getRepeatInfinitely() && !overlappingFromRepeating) {
 					pathMainRoute.add(pathData);
 				}
 			} else {
 				if (area.getRepeatInfinitely() && overlappingFromRepeating) {
-					pathSidingToMainRoute.add(pathMainRoute.removeFirst());
+					pathSidingToMainRoute.add(pathMainRoute.remove(0));
 				}
 			}
 
 			if (SidingPathFinder.overlappingPaths(pathMainRoute, pathMainRouteToSiding)) {
-				pathMainRouteToSiding.removeFirst();
+				pathMainRouteToSiding.remove(0);
 			}
 
 			SidingPathFinder.generatePathDataDistances(pathSidingToMainRoute, 0);
@@ -753,7 +775,7 @@ public final class Siding extends SidingSchema implements Utilities {
 				for (int j = 0; j < route.getRoutePlatforms().size(); j++) {
 					final long platformId = route.getRoutePlatforms().get(j).platform.getId();
 					if (j == 0 && !routePlatformInfoList.isEmpty() && Utilities.getElement(routePlatformInfoList, -1).platformId == platformId) {
-						routePlatformInfoList.removeLast();
+						routePlatformInfoList.remove(routePlatformInfoList.size() - 1);
 					}
 					routePlatformInfoList.add(new RoutePlatformInfo(route, i, platformId, route.getDestination(j)));
 				}
@@ -822,7 +844,7 @@ public final class Siding extends SidingSchema implements Utilities {
 					final long endTime = Math.round(time);
 
 					while (!routePlatformInfoList.isEmpty()) {
-						final RoutePlatformInfo routePlatformInfo = routePlatformInfoList.getFirst();
+						final RoutePlatformInfo routePlatformInfo = routePlatformInfoList.get(0);
 
 						if (routePlatformInfo.platformId != pathData.getSavedRailBaseId()) {
 							break;
@@ -848,7 +870,7 @@ public final class Siding extends SidingSchema implements Utilities {
 
 						writeRouteDuration = newStartTime -> routePlatformInfo.route.durations.add(newStartTime - endTime);
 						tripStopIndex++;
-						routePlatformInfoList.removeFirst();
+						routePlatformInfoList.remove(0);
 					}
 				} else {
 					time += pathData.getDwellTime();
@@ -977,4 +999,7 @@ public final class Siding extends SidingSchema implements Utilities {
 	private interface DepartureConsumer {
 		void accept(Route route, long scheduledDepartureTime, long deviation);
 	}
+
+ public ObjectArraySet<Vehicle> getNativeVehicles() { return vehicles; }
+
 }
