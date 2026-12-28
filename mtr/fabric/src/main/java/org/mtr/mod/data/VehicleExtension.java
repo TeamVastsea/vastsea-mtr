@@ -126,7 +126,7 @@ public class VehicleExtension extends Vehicle implements Utilities {
 			}
 
 			// TODO chat announcements (next station, route number, etc.)
-			if (persistentVehicleData.canAnnounce(oldRailProgress, railProgress)) {
+			if (getDepartureIndex() == -2 ? persistentVehicleData.canAnnounceTimetable(oldRailProgress, railProgress) : persistentVehicleData.canAnnounce(oldRailProgress, railProgress)) {
 				InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketCheckRouteIdHasDisabledAnnouncements(thisRouteId, routeIdHasDisabledAnnouncements -> {
 					if (!routeIdHasDisabledAnnouncements) {
 						final ObjectArrayList<String> narrateText = new ObjectArrayList<>();
@@ -297,11 +297,12 @@ public class VehicleExtension extends Vehicle implements Utilities {
 
 	public ObjectArrayList<ObjectObjectImmutablePair<VehicleCar, ObjectArrayList<ObjectObjectImmutablePair<Vector, Vector>>>> getSmoothedVehicleCarsAndPositions(long millisElapsed) {
 		final double oldRailProgress = railProgress;
-		railProgress = persistentVehicleData.getSmoothedRailProgress(
-				railProgress,
-				persistentVehicleData.getDoorValue() > 0 ? 0 : millisElapsed * (speed == 0 ? Integer.MAX_VALUE : Math.max(Siding.ACCELERATION_DEFAULT, speed / 10)),
-				!closeToDepot() && railProgress > vehicleExtraData.getStoppingPoint() ? vehicleExtraData.getStoppingPoint() : null
-		);
+        final double adjustment = persistentVehicleData.getDoorValue() > 0 ? 0 : millisElapsed * (speed == 0 ? Integer.MAX_VALUE : Math.max(Siding.ACCELERATION_DEFAULT, speed / 10));
+        final Double maxClamp = !closeToDepot() && railProgress > vehicleExtraData.getStoppingPoint() ? vehicleExtraData.getStoppingPoint() : null;
+        railProgress = getDepartureIndex() == -2
+                ? persistentVehicleData.getTimetableSmoothedProgress(railProgress, adjustment, reversed,
+                        !isMoving() && (vehicleExtraData.getDoorMultiplier() > 0 || persistentVehicleData.getDoorValue() > 0), maxClamp)
+                : persistentVehicleData.getSmoothedRailProgress(railProgress, adjustment, maxClamp);
 		final ObjectArrayList<ObjectObjectImmutablePair<VehicleCar, ObjectArrayList<ObjectObjectImmutablePair<Vector, Vector>>>> vehicleCarsAndPositions = getVehicleCarsAndPositions();
 		railProgress = oldRailProgress;
 		return vehicleCarsAndPositions;

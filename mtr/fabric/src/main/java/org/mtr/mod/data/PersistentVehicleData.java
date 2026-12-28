@@ -76,6 +76,27 @@ public final class PersistentVehicleData {
 		return smoothedRailProgress;
 	}
 
+    private boolean timetableRendered;
+    private boolean timetableReversed;
+    private double lastTimetableAnnouncement = Double.NEGATIVE_INFINITY;
+
+    public boolean canAnnounceTimetable(double previous, double progress) {
+        if (nextAnnouncementRailProgress <= lastTimetableAnnouncement || !canAnnounce(previous, progress)) return false;
+        lastTimetableAnnouncement = nextAnnouncementRailProgress;
+        return true;
+    }
+
+    public double getTimetableSmoothedProgress(double progress, double adjustment, boolean reversed, boolean doorsActive, @Nullable Double maxClamp) {
+        final double previous = smoothedRailProgress;
+        if (doorsActive || !timetableRendered || timetableReversed != reversed) {
+            timetableRendered = true;
+            timetableReversed = reversed;
+            railProgressSmoothingAdjustment = 0;
+            return smoothedRailProgress = progress;
+        }
+        return smoothedRailProgress = Math.max(previous, getSmoothedRailProgress(progress, adjustment, maxClamp));
+    }
+
 	public ObjectArrayList<ScrollingText> getScrollingText(int carNumber) {
 		return getElement(scrollingTexts, carNumber, ObjectArrayList::new);
 	}

@@ -46,6 +46,38 @@ subprojects {
 		maven { url = "https://maven4.bai.lol/" }
 	}
 
+    // The bundled 4.0 core supplies the ABI used by MTR. Compile only the replaced
+    // classes plus the new timetable package from the simulation core sources.
+    final timetableCore = rootProject.file("../transport-simulation-core/src/main")
+    final timetableSources = layout.buildDirectory.dir("generated/timetableCore")
+    final replacedCoreClasses = [
+            "org/mtr/core/Main",
+            "org/mtr/core/data/Client",
+            "org/mtr/core/data/Data",
+            "org/mtr/core/data/Siding",
+            "org/mtr/core/data/Vehicle",
+            "org/mtr/core/data/VehicleExtraData",
+            "org/mtr/core/operation/ArrivalsRequest",
+            "org/mtr/core/simulation/Simulator"
+    ]
+    ext.replacedCoreClassFiles = replacedCoreClasses.collectMany { name ->
+        [name + ".class", name + '$*.class']
+    }
+    final prepareTimetableCore = tasks.register("prepareTimetableCore", Sync) {
+        from(new File(timetableCore, "java")) {
+            include "org/mtr/core/timetable/**"
+            include replacedCoreClasses.collect { it + ".java" }
+            filter { String line -> line.replace("it.unimi.", "org.mtr.libraries.it.unimi.")
+                    .replace("com.google.gson.", "org.mtr.libraries.com.google.gson.")
+                    .replace("import org.apache.commons.io.", "import org.mtr.libraries.org.apache.commons.io.")
+                    .replace("org.mtr.libraries.org.mtr.libraries.", "org.mtr.libraries.")
+                    .replace("Math.clamp(", "org.mtr.core.tool.Utilities.clamp(") }
+        }
+        into timetableSources
+    }
+    sourceSets.main.java.srcDir(prepareTimetableCore)
+    sourceSets.main.resources.srcDir(new File(timetableCore, "resources"))
+
 	shadowJar {
 		configurations = [project.configurations.shadowImplementation]
 		includeEmptyDirs = false

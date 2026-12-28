@@ -593,7 +593,7 @@ public final class ModelPropertiesPart extends ModelPropertiesPartSchema impleme
 				break;
 			case DEPARTURE_INDEX:
 				if (vehicle.getIsOnRoute()) {
-					final StringBuilder stringBuilder = new StringBuilder(String.valueOf(vehicle.getDepartureIndex() + 1));
+					final StringBuilder stringBuilder = new StringBuilder(vehicle.getDepartureIndex() == -2 && !vehicle.vehicleExtraData.timetable$tripNumber().isEmpty() ? vehicle.vehicleExtraData.timetable$tripNumber() : String.valueOf(vehicle.getDepartureIndex() + 1));
 					final int startLength = stringBuilder.length();
 					for (int i = startLength; i < displayPadZeros; i++) {
 						stringBuilder.insert(0, "0");

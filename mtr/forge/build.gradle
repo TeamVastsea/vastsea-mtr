@@ -38,6 +38,15 @@ final unpackDevLibraries = tasks.register("unpackDevLibraries", Sync) {
 	}
 	into devLibraryDirectory
 	exclude "META-INF/**", "module-info.class"
+    // A stale unpacked copy can take precedence over the compiled source classes
+    // in Forge's combined development mod. Track exclusions as task inputs.
+    exclude(project.replacedCoreClassFiles)
+    inputs.property("replacedCoreClassFiles", project.replacedCoreClassFiles)
+    outputs.upToDateWhen {
+        fileTree(devLibraryDirectory).matching {
+            include(project.replacedCoreClassFiles)
+        }.isEmpty()
+    }
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 sourceSets.devLibraries.output.dir(devLibraryDirectory, builtBy: unpackDevLibraries)

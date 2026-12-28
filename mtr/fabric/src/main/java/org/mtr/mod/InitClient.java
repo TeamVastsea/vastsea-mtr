@@ -396,6 +396,7 @@ public final class InitClient {
 		});
 
 		REGISTRY_CLIENT.eventRegistryClient.registerClientDisconnect(() -> {
+			org.mtr.mod.packet.PacketTimetable.resetClient();
 			if (DistantHorizonsCompat.instance != null) {
 				DistantHorizonsCompat.instance.clear();
 			}

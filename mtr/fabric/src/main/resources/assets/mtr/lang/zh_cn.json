@@ -1,4 +1,11 @@
 {
+	"gui.mtr.web_tools": "网页工具",
+	"gui.mtr.timetable_scope_title": "选择时刻表范围",
+	"gui.mtr.timetable_select_routes": "选择需要编辑的线路，可在车辆段线路基础上增加其他线路。",
+	"gui.mtr.timetable_open_selected": "打开编辑器",
+	"gui.mtr.timetable_no_routes": "当前维度没有可选择的铁路路线",
+	"gui.mtr.timetable_mode": "发车计划：时刻表",
+	"gui.mtr.timetable_open": "打开时刻表编辑器",
 	"category.mtr.keybinding": "MTR 按键绑定",
 	"gui.mtr.acceleration": "车辆加速度",
 	"gui.mtr.add_depot": "添加车辆段",

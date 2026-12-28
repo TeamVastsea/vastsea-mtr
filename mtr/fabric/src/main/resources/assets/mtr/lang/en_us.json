@@ -1,4 +1,11 @@
 {
+	"gui.mtr.web_tools": "Web tools",
+	"gui.mtr.timetable_scope_title": "Choose timetable scope",
+	"gui.mtr.timetable_select_routes": "Select routes to edit. You can add routes to the depot selection.",
+	"gui.mtr.timetable_open_selected": "Open editor",
+	"gui.mtr.timetable_no_routes": "No railway routes are available in this dimension",
+	"gui.mtr.timetable_mode": "Schedule: Timetable",
+	"gui.mtr.timetable_open": "Open timetable editor",
 	"gui.mtr.apply_all_frequencies": "Apply to all hours",
 	"gui.mtr.clear_filters": "Clear Filters",
 	"gui.mtr.depot_schedule": "Schedule",

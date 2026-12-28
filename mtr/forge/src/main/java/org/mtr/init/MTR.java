@@ -21,7 +21,21 @@ public final class MTR {
 		DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> MTR::initClient);
 	}
 	private static void initClient() {
-		WorldMap.cacheWorldIdentity = () -> {
+		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ScreenEvent.Opening event) -> {
+            if (Minecraft.getInstance().getSingleplayerServer() != null
+                    && org.mtr.core.timetable.EditorServer.editorRecentlyActive()
+                    && event.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen
+                    && event.getNewScreen().getTitle().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents title
+                    && title.getKey().equals("menu.paused")) {
+                event.setCanceled(true);
+                Minecraft.getInstance().getSoundManager().resume();
+            }
+        });
+        org.mtr.mod.packet.PacketTimetable.serverHost = () -> {
+            final Minecraft minecraft = Minecraft.getInstance();
+            return minecraft.getSingleplayerServer() != null || minecraft.getCurrentServer() == null ? "localhost" : net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(minecraft.getCurrentServer().ip).getHost();
+        };
+        WorldMap.cacheWorldIdentity = () -> {
 			final Minecraft minecraft = Minecraft.getInstance();
 			if (minecraft.getSingleplayerServer() != null) {
 				return "local:" + minecraft.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();

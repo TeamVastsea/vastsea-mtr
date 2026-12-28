@@ -49,6 +49,9 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 	private final ButtonWidgetExtension buttonOptions;
 	private final ButtonWidgetExtension buttonTransportSystemMap;
 	private final ButtonWidgetExtension buttonResourcePackCreator;
+	private final ButtonWidgetExtension buttonTimetable;
+	private final ButtonWidgetExtension buttonWebTools;
+	private boolean webMenuOpen;
 
 	private final TextFieldWidgetExtension textFieldName;
 	private final TextFieldWidgetExtension textFieldCustomDestination;
@@ -66,7 +69,7 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 		textFieldName = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 1024, TextCase.DEFAULT, null, TranslationProvider.GUI_MTR_NAME.getString());
 		textFieldCustomDestination = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 1024, TextCase.DEFAULT, null, TranslationProvider.GUI_MTR_CUSTOM_DESTINATION_SUGGESTION.getString());
 		colorSelector = new WidgetColorSelector(this, true, this::toggleButtons);
-		widgetMap = new WidgetMap(transportMode, this::onDrawCorners, this::onDrawCornersMouseRelease, this::onClickAddPlatformToRoute, this::onClickEditSavedRail, colorSelector::isMouseOver2);
+		widgetMap = new WidgetMap(transportMode, this::onDrawCorners, this::onDrawCornersMouseRelease, this::onClickAddPlatformToRoute, this::onClickEditSavedRail, (mouseX, mouseY) -> webMenuOpen || colorSelector.isMouseOver2(mouseX, mouseY));
 
 		buttonTabStations = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_STATIONS.getMutableText(), button -> onSelectTab(SelectedTab.STATIONS));
 		buttonTabRoutes = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_ROUTES.getMutableText(), button -> onSelectTab(SelectedTab.ROUTES));
@@ -90,8 +93,19 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 		});
 		buttonRailActions = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_RAIL_ACTIONS_BUTTON.getMutableText(), button -> MinecraftClient.getInstance().openScreen(new Screen(new RailActionsScreen(this))));
 		buttonOptions = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("menu.options"), button -> MinecraftClient.getInstance().openScreen(new Screen(new ConfigScreen(new Screen(this)))));
-		buttonTransportSystemMap = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_TRANSPORT_SYSTEM_MAP.getMutableText(), button -> Util.getOperatingSystem().open(String.format("http://localhost:%s", InitClient.getServerPort())));
-		buttonResourcePackCreator = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_RESOURCE_PACK_CREATOR.getMutableText(), button -> Util.getOperatingSystem().open(String.format("http://localhost:%s/creator/", InitClient.getServerPort())));
+		buttonTransportSystemMap = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_TRANSPORT_SYSTEM_MAP.getMutableText(), button -> {
+			setWebMenuOpen(false);
+			Util.getOperatingSystem().open(String.format("http://localhost:%s", InitClient.getServerPort()));
+		});
+		buttonTimetable = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.timetable_open"), button -> {
+			setWebMenuOpen(false);
+			TimetableScopeScreen.open(this, new org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongArrayList());
+		});
+		buttonResourcePackCreator = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_RESOURCE_PACK_CREATOR.getMutableText(), button -> {
+			setWebMenuOpen(false);
+			Util.getOperatingSystem().open(String.format("http://localhost:%s/creator/", InitClient.getServerPort()));
+		});
+		buttonWebTools = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.web_tools"), button -> setWebMenuOpen(!webMenuOpen));
 
 		dashboardList = new DashboardList(this::onFind, this::onDrawArea, this::onEdit, this::onSort, null, this::onDelete, this::getList, () -> MinecraftClientData.DASHBOARD_SEARCH, text -> MinecraftClientData.DASHBOARD_SEARCH = text);
 
@@ -122,8 +136,8 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 		IDrawing.setPositionAndWidth(buttonMapTopView, width - SQUARE_SIZE, bottomRowY, SQUARE_SIZE);
 		IDrawing.setPositionAndWidth(buttonRailActions, width - SQUARE_SIZE * 7, bottomRowY - SQUARE_SIZE, SQUARE_SIZE * 5);
 		IDrawing.setPositionAndWidth(buttonOptions, width - SQUARE_SIZE * 7, bottomRowY, SQUARE_SIZE * 5);
-		IDrawing.setPositionAndWidth(buttonTransportSystemMap, PANEL_WIDTH, bottomRowY - SQUARE_SIZE, width - SQUARE_SIZE * 7 - PANEL_WIDTH);
-		IDrawing.setPositionAndWidth(buttonResourcePackCreator, PANEL_WIDTH, bottomRowY, width - SQUARE_SIZE * 7 - PANEL_WIDTH);
+		IDrawing.setPositionAndWidth(buttonWebTools, PANEL_WIDTH, bottomRowY, Math.max(1, width - SQUARE_SIZE * 7 - PANEL_WIDTH));
+		setWebMenuOpen(false);
 
 		IDrawing.setPositionAndWidth(textFieldName, TEXT_FIELD_PADDING / 2, bottomRowY - SQUARE_SIZE - TEXT_FIELD_PADDING / 2, PANEL_WIDTH - COLOR_WIDTH - TEXT_FIELD_PADDING);
 		IDrawing.setPositionAndWidth(textFieldCustomDestination, TEXT_FIELD_PADDING / 2, bottomRowY - SQUARE_SIZE - TEXT_FIELD_PADDING / 2, PANEL_WIDTH - TEXT_FIELD_PADDING);
@@ -150,14 +164,16 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 		addChild(new ClickableWidget(buttonZoomOut));
 		addChild(new ClickableWidget(buttonRailActions));
 		addChild(new ClickableWidget(buttonOptions));
-		addChild(new ClickableWidget(buttonTransportSystemMap));
-		addChild(new ClickableWidget(buttonResourcePackCreator));
+		addChild(new ClickableWidget(buttonWebTools));
 		addChild(new ClickableWidget(buttonMapTopView));
 		addChild(new ClickableWidget(buttonMapCurrentY));
 
 		addChild(new ClickableWidget(textFieldName));
 		addChild(new ClickableWidget(textFieldCustomDestination));
 		addChild(new ClickableWidget(colorSelector));
+		addChild(new ClickableWidget(buttonTimetable));
+		addChild(new ClickableWidget(buttonTransportSystemMap));
+		addChild(new ClickableWidget(buttonResourcePackCreator));
 
 		addSelectableChild(new ClickableWidget(widgetMap));
 	}
@@ -176,14 +192,53 @@ public class DashboardScreen extends ScreenExtension implements IGui {
 		graphicsHolder.pop();
 	}
 
+	private void setWebMenuOpen(boolean open) {
+		webMenuOpen = open;
+		final boolean showTimetable = transportMode == TransportMode.TRAIN && MinecraftClientData.hasPermission();
+		final int popupWidth = Math.min(Math.max(width - SQUARE_SIZE * 7 - PANEL_WIDTH, PANEL_WIDTH), Math.max(1, width - PANEL_WIDTH));
+		int optionY = height - SQUARE_SIZE * (showTimetable ? 4 : 3);
+		if (showTimetable) {
+			IDrawing.setPositionAndWidth(buttonTimetable, PANEL_WIDTH, optionY, popupWidth);
+			optionY += SQUARE_SIZE;
+		}
+		IDrawing.setPositionAndWidth(buttonTransportSystemMap, PANEL_WIDTH, optionY, popupWidth);
+		IDrawing.setPositionAndWidth(buttonResourcePackCreator, PANEL_WIDTH, optionY + SQUARE_SIZE, popupWidth);
+		buttonTimetable.visible = open && showTimetable;
+		buttonTransportSystemMap.visible = open;
+		buttonResourcePackCreator.visible = open;
+		buttonWebTools.setMessage(TextHelper.literal(TextHelper.translatable("gui.mtr.web_tools").getString() + (open ? " ▲" : " ▼")).data);
+	}
+
+	@Override
+	public boolean mouseClicked2(double mouseX, double mouseY, int button) {
+		if (webMenuOpen) {
+			for (ButtonWidgetExtension option : new ButtonWidgetExtension[]{buttonWebTools, buttonTimetable, buttonTransportSystemMap, buttonResourcePackCreator}) {
+				if (option.visible && new ClickableWidget(option).mouseClicked(mouseX, mouseY, button)) return true;
+			}
+			setWebMenuOpen(false);
+			return true;
+		}
+		return dashboardList.mouseClicked(mouseX, mouseY, button) || super.mouseClicked2(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean keyPressed2(int key, int scanCode, int modifiers) {
+		if (webMenuOpen && key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+			setWebMenuOpen(false);
+			return true;
+		}
+		return super.keyPressed2(key, scanCode, modifiers);
+	}
+
 	@Override
 	public void mouseMoved2(double mouseX, double mouseY) {
-		dashboardList.mouseMoved(mouseX, mouseY);
+		dashboardList.mouseMoved(webMenuOpen ? -1 : mouseX, webMenuOpen ? -1 : mouseY);
 		super.mouseMoved2(mouseX, mouseY);
 	}
 
 	@Override
 	public boolean mouseScrolled2(double mouseX, double mouseY, double amount) {
+		if (webMenuOpen) return true;
 		dashboardList.mouseScrolled(mouseX, mouseY, amount);
 		return super.mouseScrolled2(mouseX, mouseY, amount);
 	}

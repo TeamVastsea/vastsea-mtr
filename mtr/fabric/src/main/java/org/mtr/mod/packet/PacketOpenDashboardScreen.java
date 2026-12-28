@@ -95,5 +95,5 @@ public final class PacketOpenDashboardScreen extends PacketRequestResponseBase {
 		new PacketOpenDashboardScreen(new JsonObject().toString(), transportMode, screenType, id).runServerOutbound(serverWorld, serverPlayerEntity);
 	}
 
-	public enum ScreenType {DEFAULT, STATION, PLATFORM, DEPOT, SIDING}
+	public enum ScreenType {DEFAULT, STATION, PLATFORM, DEPOT, SIDING, TIMETABLE}
 }

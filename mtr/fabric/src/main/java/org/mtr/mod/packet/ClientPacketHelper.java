@@ -41,6 +41,11 @@ public final class ClientPacketHelper {
 
 	public static void openDashboardScreen(TransportMode transportMode, PacketOpenDashboardScreen.ScreenType screenType, long id) {
 		switch (screenType) {
+			case TIMETABLE:
+				final var depot = MinecraftClientData.getDashboardInstance().depotIdMap.get(id);
+				TimetableScopeScreen.open(new DashboardScreen(TransportMode.TRAIN),
+						depot == null ? new org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongArrayList() : depot.getRouteIds());
+				break;
 			case STATION:
 				openScreen(new EditStationScreen(MinecraftClientData.getDashboardInstance().stationIdMap.get(id), new DashboardScreen(transportMode)), screenExtension -> screenExtension instanceof EditStationScreen);
 				break;

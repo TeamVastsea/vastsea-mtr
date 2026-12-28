@@ -1,7 +1,6 @@
 package org.mtr.mod.screen;
 
-import org.mtr.libraries.it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
-import org.mtr.libraries.it.unimi.dsi.fastutil.ints.IntArrayList;
+import org.mtr.core.data.Route;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectSet;
 import org.mtr.mapping.holder.ClickableWidget;
@@ -20,6 +19,8 @@ import org.mtr.mod.generated.lang.TranslationProvider;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -49,7 +50,11 @@ public class DashboardList implements IGui {
 	private final Consumer<String> setSearch;
 
 	private ObjectArrayList<DashboardListItem> dataSorted = new ObjectArrayList<>();
-	private final Int2ObjectAVLTreeMap<DashboardListItem> dataFiltered = new Int2ObjectAVLTreeMap<>();
+	private List<DashboardRouteGroups.Row> visibleRows = Collections.emptyList();
+	private final Set<String> expandedRouteGroups = new HashSet<>();
+	private boolean groupRoutes;
+	private String lastSearch = "";
+	private double lastMouseX = -1, lastMouseY = -1;
 	private int hoverIndex = -1, page, totalPages;
 
 	private boolean visible = true;
@@ -148,16 +153,18 @@ public class DashboardList implements IGui {
 		buttonNextPage.setX2(x + SQUARE_SIZE * 3);
 		positionSearch();
 
-		final String text = textFieldSearch.getText2().toLowerCase(Locale.ROOT);
-		dataFiltered.clear();
-		for (int i = 0; i < dataSorted.size(); i++) {
-			if (dataSorted.get(i).getSearchText().toLowerCase(Locale.ROOT).contains(text)) {
-				dataFiltered.put(i, dataSorted.get(i));
-			}
+		if (!lastSearch.equals(textFieldSearch.getText2().toLowerCase(Locale.ROOT))) rebuildRows();
+		else {
+			totalPages = Math.max(1, (visibleRows.size() + itemsToShow() - 1) / itemsToShow());
+			setPage(page);
 		}
+	}
 
-		final int dataSize = dataFiltered.size();
-		totalPages = dataSize == 0 ? 1 : (int) Math.ceil((double) dataSize / itemsToShow());
+	private void rebuildRows() {
+		lastSearch = textFieldSearch.getText2().toLowerCase(Locale.ROOT);
+		visibleRows = DashboardRouteGroups.rows(dataSorted, lastSearch, groupRoutes, expandedRouteGroups);
+		final int dataSize = visibleRows.size();
+		totalPages = Math.max(1, (dataSize + itemsToShow() - 1) / itemsToShow());
 		setPage(page);
 	}
 
@@ -169,6 +176,8 @@ public class DashboardList implements IGui {
 
 	public void setData(ObjectArrayList<DashboardListItem> dataList, boolean hasFind, boolean hasDrawArea, boolean hasEdit, boolean hasSort, boolean hasAdd, boolean hasDelete) {
 		dataSorted = new ObjectArrayList<>(dataList);
+		// Ordered route instructions must keep their exact sequence.
+		groupRoutes = !hasSort && dataList.stream().allMatch(item -> item.data instanceof Route);
 		this.hasFind = hasFind;
 		final boolean hasPermission = MinecraftClientData.hasPermission();
 		this.hasDrawArea = hasPermission && hasDrawArea;
@@ -176,6 +185,7 @@ public class DashboardList implements IGui {
 		this.hasSort = hasPermission && hasSort;
 		this.hasAdd = hasPermission && hasAdd;
 		this.hasDelete = hasPermission && hasDelete;
+		rebuildRows();
 	}
 
 	public void render(GraphicsHolder graphicsHolder) {
@@ -187,26 +197,31 @@ public class DashboardList implements IGui {
 		graphicsHolder.drawCenteredText(String.format("%s/%s", page + 1, totalPages), x + SQUARE_SIZE * 2, y + TEXT_PADDING + TEXT_FIELD_PADDING / 2, ARGB_WHITE);
 		final int itemsToShow = itemsToShow();
 		for (int i = 0; i < itemsToShow; i++) {
-			if (i + itemsToShow * page < dataFiltered.size()) {
+			if (i + itemsToShow * page < visibleRows.size()) {
 				final int drawY = SQUARE_SIZE * i + TEXT_PADDING + topOffset();
-				final IntArrayList sortedKeys = new IntArrayList(dataFiltered.keySet());
-				Collections.sort(sortedKeys);
-				final DashboardListItem data = dataFiltered.get(sortedKeys.getInt(i + itemsToShow * page));
+				final DashboardRouteGroups.Row row = visibleRows.get(i + itemsToShow * page);
+				final DashboardListItem data = dataSorted.get(row.dataIndex());
+				final int indent = row.group() != null && !row.isHeader() ? TEXT_HEIGHT : 0;
 
 				final GuiDrawing guiDrawing = new GuiDrawing(graphicsHolder);
 				guiDrawing.beginDrawingRectangle();
-				guiDrawing.drawRectangle(x + TEXT_PADDING, y + drawY, x + TEXT_PADDING + TEXT_HEIGHT, y + drawY + TEXT_HEIGHT, ARGB_BLACK | data.getColor(formatted));
+				if (row.isHeader()) {
+					guiDrawing.drawRectangle(x, y + drawY - TEXT_PADDING, x + width, y + drawY - TEXT_PADDING + SQUARE_SIZE,
+							i == hoverIndex ? 0xFF555555 : 0xFF333333);
+				}
+				guiDrawing.drawRectangle(x + TEXT_PADDING + indent, y + drawY, x + TEXT_PADDING + TEXT_HEIGHT + indent, y + drawY + TEXT_HEIGHT, ARGB_BLACK | data.getColor(formatted));
 				guiDrawing.finishDrawingRectangle();
 
-				final String drawString = IGui.formatStationName(data.getName(formatted));
-				final int textStart = TEXT_PADDING * 2 + TEXT_HEIGHT;
+				final String name = row.isHeader()
+						? (expandedRouteGroups.contains(row.group()) ? "▼ " : "▶ ") + row.group() + " (" + row.groupSize() + ")"
+						: row.group() == null ? data.getName(formatted) : DashboardRouteGroups.childName(data.getName(formatted));
+				final String drawString = IGui.formatStationName(name);
+				final int textStart = TEXT_PADDING * 2 + TEXT_HEIGHT + indent;
 				final int textWidth = GraphicsHolder.getTextWidth(drawString);
 				final int availableSpace = Math.max(1, width - textStart);
 				graphicsHolder.push();
 				graphicsHolder.translate(x + textStart, 0, 0);
-				if (textWidth > availableSpace) {
-					graphicsHolder.scale((float) availableSpace / textWidth, 1, 1);
-				}
+				if (textWidth > availableSpace) graphicsHolder.scale((float) availableSpace / textWidth, 1, 1);
 				graphicsHolder.drawText(drawString, 0, y + drawY, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
 				graphicsHolder.pop();
 			}
@@ -214,6 +229,8 @@ public class DashboardList implements IGui {
 	}
 
 	public void mouseMoved(double mouseX, double mouseY) {
+		lastMouseX = mouseX;
+		lastMouseY = mouseY;
 		hoverIndex = -1;
 		buttonFind.visible = false;
 		buttonDrawArea.visible = false;
@@ -225,10 +242,10 @@ public class DashboardList implements IGui {
 
 		if (visible && mouseX >= x && mouseX < x + width && mouseY >= y + topOffset() && mouseY < y + topOffset() + SQUARE_SIZE * itemsToShow()) {
 			hoverIndex = ((int) mouseY - y - topOffset()) / SQUARE_SIZE;
-			final int dataSize = dataFiltered.size();
+			final int dataSize = visibleRows.size();
 			final int itemsToShow = itemsToShow();
 			final boolean hasSortFiltered = hasSort && dataSize == dataSorted.size();
-			if (hoverIndex >= 0 && hoverIndex + page * itemsToShow < dataSize) {
+			if (hoverIndex >= 0 && hoverIndex + page * itemsToShow < dataSize && !visibleRows.get(hoverIndex + page * itemsToShow).isHeader()) {
 				buttonFind.visible = hasFind;
 				buttonDrawArea.visible = hasDrawArea;
 				buttonEdit.visible = hasEdit;
@@ -252,6 +269,19 @@ public class DashboardList implements IGui {
 		}
 	}
 
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (button != 0) return false;
+		mouseMoved(mouseX, mouseY);
+		if (hoverIndex < 0) return false;
+		final int index = hoverIndex + page * itemsToShow();
+		if (index >= visibleRows.size()) return false;
+		final DashboardRouteGroups.Row row = visibleRows.get(index);
+		if (!row.isHeader()) return false;
+		if (!expandedRouteGroups.add(row.group())) expandedRouteGroups.remove(row.group());
+		rebuildRows();
+		return true;
+	}
+
 	public void mouseScrolled(double mouseX, double mouseY, double amount) {
 		if (visible && mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
 			setPage(page + (int) Math.signum(-amount));
@@ -269,20 +299,17 @@ public class DashboardList implements IGui {
 
 	public int getHoverItemIndex() {
 		if (hoverIndex < 0) return -1;
-		final IntArrayList sortedKeys = new IntArrayList(dataFiltered.keySet());
-		Collections.sort(sortedKeys);
-		final int sortedIndex = hoverIndex + itemsToShow() * page;
-		if (sortedIndex >= 0 && sortedIndex < sortedKeys.size()) {
-			return sortedKeys.getInt(sortedIndex);
-		} else {
-			return -1;
-		}
+		final int index = hoverIndex + itemsToShow() * page;
+		if (index >= visibleRows.size()) return -1;
+		final DashboardRouteGroups.Row row = visibleRows.get(index);
+		return row.isHeader() ? -1 : row.dataIndex();
 	}
 
 	private void setPage(int newPage) {
 		page = MathHelper.clamp(newPage, 0, Math.max(0, totalPages - 1));
 		buttonPrevPage.visible = visible && page > 0;
 		buttonNextPage.visible = visible && page < totalPages - 1;
+		mouseMoved(lastMouseX, lastMouseY);
 	}
 
 	private void onClick(@Nullable Callback onClick) {

@@ -24,6 +24,7 @@ import org.mtr.mod.client.MinecraftClientData;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
 import org.mtr.mod.packet.PacketDepotClear;
+import org.mtr.mod.packet.PacketTimetable;
 import org.mtr.mod.packet.PacketDepotGenerate;
 import org.mtr.mod.packet.PacketDepotInstantDeploy;
 import org.mtr.mod.packet.PacketUpdateData;
@@ -43,7 +44,9 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements U
 	private UIWrappedText statusLabel;
 	private CheckControl repeat;
 	private Skin modeButton;
-	private UIContainer gameTimeSchedule, realTimeSchedule, departureRows;
+	private String timetableMode;
+	private int timetableStatusTicks;
+	private UIContainer gameTimeSchedule, realTimeSchedule, departureRows, resetSchedule, timetableEditorControls;
 	private int departurePage;
 	private static final int DEPARTURES_PER_PAGE = 24;
 	private static final Long2LongAVLTreeMap DEPOT_GENERATION_START_TIME = new Long2LongAVLTreeMap();
@@ -84,12 +87,20 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements U
 		if (!showScheduleControls) return;
 
 		final ScrollComponent schedule = addTab(tr("gui.mtr.depot_schedule"), SCHEDULE_ICON);
-		modeButton = buttonIn(row(schedule), scheduleMode(), 1F, () -> {
-			data.setUseRealTime(!data.getUseRealTime());
-			updateScheduleMode();
-			saveData();
-		});
-		button(schedule, TranslationProvider.GUI_MTR_RESET_SIGN.getString(), () -> {
+		if (mode == TransportMode.TRAIN) {
+			PacketTimetable.reset(data.getId());
+			PacketTimetable.request(data.getId(), "status");
+		}
+		modeButton = buttonIn(row(schedule), scheduleMode(), 1F, this::cycleScheduleMode);
+		if (mode == TransportMode.TRAIN) {
+			timetableEditorControls = group(schedule);
+			button(timetableEditorControls, tr("gui.mtr.timetable_open"), () -> {
+				saveData();
+				TimetableScopeScreen.open(this, data.getRouteIds());
+			});
+		}
+		resetSchedule = group(schedule);
+		button(resetSchedule, TranslationProvider.GUI_MTR_RESET_SIGN.getString(), () -> {
 			for (UITextInput frequency : frequencies) frequency.setText("0");
 			data.getRealTimeDepartures().clear();
 			departurePage = 0;
@@ -137,12 +148,49 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements U
 	}
 
 	private String scheduleMode() {
-		return (data.getUseRealTime() ? TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_ON : TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_OFF).getString();
+		final boolean realTime = timetableMode == null ? data.getUseRealTime() : "real".equals(timetableMode);
+		return (realTime ? TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_ON : TranslationProvider.GUI_MTR_SCHEDULE_MODE_REAL_TIME_OFF).getString();
+	}
+
+	private void cycleScheduleMode() {
+		if (mode != TransportMode.TRAIN) {
+			data.setUseRealTime(!data.getUseRealTime());
+			updateScheduleMode();
+			saveData();
+			return;
+		}
+		if (timetableMode == null || PacketTimetable.pending(data.getId())) return;
+		final var player = MinecraftClient.getInstance().getPlayerMapped();
+		final boolean canUseTimetable = player != null && player.hasPermissionLevel(2);
+		if ("timetable".equals(timetableMode) && !canUseTimetable) return;
+		final String nextMode;
+		switch (timetableMode) {
+			case "game": nextMode = "real"; break;
+			case "real": nextMode = canUseTimetable ? "timetable" : "game"; break;
+			default: nextMode = "game"; break;
+		}
+		if (!"timetable".equals(nextMode)) data.setUseRealTime("real".equals(nextMode));
+		saveData();
+		PacketTimetable.request(data.getId(), nextMode);
+		updateScheduleMode();
 	}
 
 	private void updateScheduleMode() {
-		modeButton.setText(scheduleMode());
-		if (data.getUseRealTime()) {
+		modeButton.setText("timetable".equals(timetableMode) ? tr("gui.mtr.timetable_mode") : scheduleMode());
+		if (timetableEditorControls != null) {
+			if ("timetable".equals(timetableMode)) timetableEditorControls.unhide(true);
+			else timetableEditorControls.hide(true);
+		}
+		if ("timetable".equals(timetableMode)) {
+			modeButton.setEnabled(!PacketTimetable.pending(data.getId()));
+			resetSchedule.hide(true);
+			gameTimeSchedule.hide(true);
+			realTimeSchedule.hide(true);
+			return;
+		}
+		modeButton.setEnabled(mode != TransportMode.TRAIN || timetableMode != null && !PacketTimetable.pending(data.getId()));
+		resetSchedule.unhide(true);
+		if (timetableMode == null ? data.getUseRealTime() : "real".equals(timetableMode)) {
 			gameTimeSchedule.hide(true);
 			realTimeSchedule.unhide(true);
 		} else {
@@ -183,9 +231,20 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements U
 
 	@Override
 	public void tick2() {
+		if (mode == TransportMode.TRAIN && modeButton != null) {
+			if (++timetableStatusTicks % 40 == 0) PacketTimetable.request(data.getId(), "status");
+			final String latestMode = PacketTimetable.mode(data.getId());
+			if (latestMode != null && !PacketTimetable.pending(data.getId()) && (!latestMode.equals(timetableMode)
+                    || !"timetable".equals(latestMode) && data.getUseRealTime() != "real".equals(latestMode))) {
+				timetableMode = latestMode;
+				if (!"timetable".equals(latestMode)) data.setUseRealTime("real".equals(latestMode));
+				updateScheduleMode();
+			}
+			modeButton.setEnabled(timetableMode != null && !PacketTimetable.pending(data.getId()));
+		}
 		if (statusLabel == null) return;
 		final Depot latest = MinecraftClientData.getDashboardInstance().depotIdMap.get(data.getId());
-		final String status = latest == null ? "" : getSuccessfulSegmentsText(latest).replace('|', '\n');
+		final String status = "timetable".equals(timetableMode) ? PacketTimetable.deployment(data.getId()) : latest == null ? "" : getSuccessfulSegmentsText(latest).replace('|', '\n');
 		if (!status.equals(statusLabel.getText())) statusLabel.setText(status);
 	}
 
@@ -196,9 +255,11 @@ public class EditDepotScreen extends EditNameColorScreenBase<Depot> implements U
 	}
 
 	private void generatePath() {
+		if (mode == TransportMode.TRAIN && PacketTimetable.pending(data.getId())) return;
 		saveData();
 		DEPOT_GENERATION_START_TIME.put(data.getId(), System.currentTimeMillis());
-		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotGenerate(operation()));
+		if (mode == TransportMode.TRAIN) PacketTimetable.request(data.getId(), "refresh");
+		else InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketDepotGenerate(operation()));
 	}
 
 	@Override

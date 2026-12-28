@@ -93,6 +93,7 @@ public final class Init implements Utilities {
 		REGISTRY.registerPacket(PacketDeleteRailAction.class, PacketDeleteRailAction::new);
 		REGISTRY.registerPacket(PacketDepotClear.class, PacketDepotClear::new);
 		REGISTRY.registerPacket(PacketDepotInstantDeploy.class, PacketDepotInstantDeploy::new);
+		REGISTRY.registerPacket(PacketTimetable.class, PacketTimetable::new);
 		REGISTRY.registerPacket(PacketDepotGenerate.class, PacketDepotGenerate::new);
 		REGISTRY.registerPacket(PacketDriveTrain.class, PacketDriveTrain::new);
 		REGISTRY.registerPacket(PacketFetchArrivals.class, PacketFetchArrivals::new);
@@ -122,7 +123,16 @@ public final class Init implements Utilities {
 
 		// Register command
 		REGISTRY.registerCommand("mtr", commandBuilderMtr -> {
-			// Generate depot(s) by name
+			commandBuilderMtr.then("timetable", timetable -> {
+                timetable.permissionLevel(2);
+                timetable.executes(context -> {
+                    final org.mtr.mapping.holder.ServerPlayerEntity player = context.getServerPlayer();
+                    if (player == null) { context.sendFailure("请在游戏中打开时刻表编辑器。"); return 0; }
+                    PacketTimetable.open(player, 0);
+                    return 1;
+                });
+            });
+            // Generate depot(s) by name
 			commandBuilderMtr.then("generatePath", commandBuilderGenerate -> depotOperationFromCommand(commandBuilderGenerate, DepotOperation.GENERATE));
 			// Clear depot(s) by name
 			commandBuilderMtr.then("clearVehicles", commandBuilderClear -> depotOperationFromCommand(commandBuilderClear, DepotOperation.CLEAR));
@@ -181,7 +191,8 @@ public final class Init implements Utilities {
 			Config.init(minecraftServer.getRunDirectory());
 			final int defaultPort = Config.getServer().getWebserverPort();
 			serverPort = defaultPort <= 0 ? -1 : findFreePort(defaultPort);
-			main = new Main(minecraftServer.getSavePath(WorldSavePath.getRootMapped()).resolve("mtr"), serverPort, Config.getServer().getUseThreadedSimulation(), Config.getServer().getUseThreadedFileLoading(), webserverSetup, WORLD_ID_LIST.toArray(new String[0]));
+			final Path worldRoot = minecraftServer.getSavePath(WorldSavePath.getRootMapped());
+			main = new Main(worldRoot.resolve("mtr"), worldRoot, serverPort, Config.getServer().getUseThreadedSimulation(), Config.getServer().getUseThreadedFileLoading(), webserverSetup, WORLD_ID_LIST.toArray(new String[0]));
 
 			serverTick = 0;
 			lastSavedMillis = System.currentTimeMillis();
@@ -274,6 +285,11 @@ public final class Init implements Utilities {
 			consumer.accept(railActionModule);
 		}
 	}
+
+    @Nullable
+    public static Main getSimulationMain() {
+        return main;
+    }
 
 	/**
 	 * @return the port of the webserver started by Transport Simulation Core, not the clientside webserver.

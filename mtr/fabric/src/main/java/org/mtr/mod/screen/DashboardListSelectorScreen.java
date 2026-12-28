@@ -44,7 +44,7 @@ public class DashboardListSelectorScreen extends MTRScreenBase implements IGui {
 
 		availableList = new DashboardList(null, null, null, null, this::onAdd, null, null, () -> MinecraftClientData.ROUTES_PLATFORMS_SEARCH, text -> MinecraftClientData.ROUTES_PLATFORMS_SEARCH = text);
 		selectedList = new DashboardList(null, null, null, this::updateList, null, this::onDelete, () -> selectedIds instanceof LongList ? (LongList) selectedIds : new LongArrayList(), () -> MinecraftClientData.ROUTES_PLATFORMS_SELECTED_SEARCH, text -> MinecraftClientData.ROUTES_PLATFORMS_SELECTED_SEARCH = text);
-		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
+		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onDone());
 	}
 
 	@Override
@@ -89,10 +89,19 @@ public class DashboardListSelectorScreen extends MTRScreenBase implements IGui {
 	}
 
 	@Override
+	public boolean mouseClicked2(double mouseX, double mouseY, int button) {
+		return availableList.mouseClicked(mouseX, mouseY, button) || selectedList.mouseClicked(mouseX, mouseY, button) || super.mouseClicked2(mouseX, mouseY, button);
+	}
+
+	@Override
 	public boolean mouseScrolled2(double mouseX, double mouseY, double amount) {
 		availableList.mouseScrolled(mouseX, mouseY, amount);
 		selectedList.mouseScrolled(mouseX, mouseY, amount);
 		return super.mouseScrolled2(mouseX, mouseY, amount);
+	}
+
+	protected void onDone() {
+		onClose2();
 	}
 
 	@Override
