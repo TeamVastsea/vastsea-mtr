@@ -66,8 +66,10 @@ GUI 回移说明：Forge 1.20.1 已引入 Elementa 714 和 UniversalCraft 436，
 
 | 新特性           | 功能说明及上游状态                       | 官方版本   | 回移难度 | 优先级 | 上游来源                                                                                             | Vastsea 状态 |
 |------------------|------------------------------------------|------------|----------|--------|------------------------------------------------------------------------------------------------------|--------------|
-| 车辆同步平滑化   | 减少客户端接收服务端同步时车辆位置的突变 | Beta 2     | 中       | P0     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/386d24c8c0c2) | 待实现       |
-| 车辆位置跳变修复 | Beta 2 发布后的进一步修复                | 未正式发布 | 中       | P0     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/f05d99efab6f) | 待实现       |
+| 车辆同步平滑化   | 减少客户端接收服务端同步时车辆位置的突变 | Beta 2     | 中       | P0     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/386d24c8c0c2) | 已实现，待游戏内验证 |
+| 车辆位置跳变修复 | Beta 2 发布后的进一步修复                | 未正式发布 | 中       | P0     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/f05d99efab6f) | 已实现，待游戏内验证 |
+
+第七批实现说明：同步位置的平滑校正范围至少为 10 米，车辆低速移动时按最低加速度逐步消除误差，速度为零且车门关闭时快速完成校正。远离车辆段且模拟位置越过停车点时，限制渲染位置并清除平滑误差。回归测试覆盖短车同步、较大位置变化和停车点限制，实际联机运行仍需验证。
 
 ### 第八批 · 轨道与车辆姿态模块
 
