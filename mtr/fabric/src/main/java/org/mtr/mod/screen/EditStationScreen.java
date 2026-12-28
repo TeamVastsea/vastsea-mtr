@@ -27,17 +27,19 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 	private StationExit editingExit;
 	private int editingDestinationIndex;
 	private int clickDelay;
-	private long fareZone;
+	private final long[] fareZones = new long[3];
 
 	private final MutableText stationZoneText = TranslationProvider.GUI_MTR_ZONE.getMutableText();
 	private final MutableText exitParentsText = TranslationProvider.GUI_MTR_EXIT_PARENTS.getMutableText();
 	private final MutableText exitDestinationsText = TranslationProvider.GUI_MTR_EXIT_DESTINATIONS.getMutableText();
 
-	private final TextFieldWidgetExtension textFieldZone;
+	private final TextFieldWidgetExtension[] textFieldsZone = new TextFieldWidgetExtension[3];
 	private final TextFieldWidgetExtension textFieldExitParentLetter;
 	private final TextFieldWidgetExtension textFieldExitParentNumber;
 	private final TextFieldWidgetExtension textFieldExitDestination;
 
+	private final ButtonWidgetExtension buttonGeneralTab, buttonExitsTab, buttonDone;
+	private boolean exitsTab;
 	private final ButtonWidgetExtension buttonAddExitParent;
 	private final ButtonWidgetExtension buttonDoneExitParent;
 	private final ButtonWidgetExtension buttonAddExitDestination;
@@ -46,15 +48,20 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 	private final DashboardList exitParentList;
 	private final DashboardList exitDestinationList;
 
-	private static final int EXIT_PANELS_START = SQUARE_SIZE * 3 + TEXT_FIELD_PADDING + TEXT_PADDING;
+	private static final int EXIT_PANELS_START = SQUARE_SIZE * 2 + TEXT_FIELD_PADDING + TEXT_PADDING;
 
 	public EditStationScreen(Station station, ScreenExtension previousScreenExtension) {
 		super(station, TranslationProvider.GUI_MTR_STATION_NAME, TranslationProvider.GUI_MTR_STATION_COLOR, previousScreenExtension);
-		textFieldZone = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, DashboardScreen.MAX_COLOR_ZONE_LENGTH, TextCase.DEFAULT, "[^-\\d]", null);
+		for (int i = 0; i < textFieldsZone.length; i++) {
+			textFieldsZone[i] = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, DashboardScreen.MAX_COLOR_ZONE_LENGTH, TextCase.DEFAULT, "[^-\\d]", null);
+		}
 		textFieldExitParentLetter = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 2, TextCase.UPPER, "[^A-Z]", "A");
 		textFieldExitParentNumber = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 2, TextCase.DEFAULT, "\\D", "1");
 		textFieldExitDestination = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 1024, TextCase.DEFAULT, null, null);
 
+		buttonGeneralTab = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.siding_general"), button -> selectTab(false));
+		buttonExitsTab = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, exitParentsText, button -> selectTab(true));
+		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
 		buttonAddExitParent = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_ADD_EXIT.getMutableText(), button -> checkClickDelay(() -> changeEditingExit(new StationExit(), -1)));
 		buttonDoneExitParent = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> checkClickDelay(this::onDoneExitParent));
 		buttonAddExitDestination = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_ADD_EXIT_DESTINATION.getMutableText(), button -> checkClickDelay(() -> changeEditingExit(editingExit, editingExit == null ? -1 : editingExit.getDestinations().size())));
@@ -63,14 +70,30 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 		exitParentList = new DashboardList(null, null, this::onEditExitParent, null, null, this::onDeleteExitParent, null, () -> MinecraftClientData.EXIT_PARENTS_SEARCH, text -> MinecraftClientData.EXIT_PARENTS_SEARCH = text);
 		exitDestinationList = new DashboardList(null, null, this::onEditExitDestination, this::onSortExitDestination, null, this::onDeleteExitDestination, this::getExitDestinationList, () -> MinecraftClientData.EXIT_DESTINATIONS_SEARCH, text -> MinecraftClientData.EXIT_DESTINATIONS_SEARCH = text);
 
-		this.fareZone = data.getZone1();
+		fareZones[0] = data.getZone1();
+		fareZones[1] = data.getZone2();
+		fareZones[2] = data.getZone3();
 	}
 
 	@Override
 	protected void init2() {
-		setPositionsAndInit(0, width / 2, width / 4 * 3);
+		setPositionsAndInit(TEXT_PADDING, width / 2, width - TEXT_PADDING, SQUARE_SIZE);
 
-		IDrawing.setPositionAndWidth(textFieldZone, width / 4 * 3 + TEXT_FIELD_PADDING / 2, SQUARE_SIZE + TEXT_FIELD_PADDING / 2, width / 4 - TEXT_FIELD_PADDING);
+		for (int i = 0; i < textFieldsZone.length; i++) {
+			final int zoneIndex = i;
+			final int zoneWidth = (width - TEXT_PADDING * 2) / 3;
+			final TextFieldWidgetExtension field = textFieldsZone[i];
+			IDrawing.setPositionAndWidth(field, TEXT_PADDING + zoneWidth * i, SQUARE_SIZE * 4 + TEXT_FIELD_PADDING / 2, zoneWidth - TEXT_FIELD_PADDING);
+			field.setText2(String.valueOf(fareZones[i]));
+			field.setChangedListener2(value -> {
+				try {
+					fareZones[zoneIndex] = Long.parseLong(value);
+				} catch (NumberFormatException e) {
+					fareZones[zoneIndex] = 0;
+				}
+			});
+			addChild(new ClickableWidget(field));
+		}
 
 		final int yExitText = height - SQUARE_SIZE * 2 - TEXT_FIELD_PADDING / 2;
 		IDrawing.setPositionAndWidth(textFieldExitParentLetter, TEXT_FIELD_PADDING / 2, yExitText, width / 4 - TEXT_FIELD_PADDING);
@@ -82,14 +105,6 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 		IDrawing.setPositionAndWidth(buttonAddExitDestination, width / 2, height - SQUARE_SIZE, width / 2);
 		IDrawing.setPositionAndWidth(buttonDoneExitDestination, width / 2, height - SQUARE_SIZE, width / 2);
 
-		textFieldZone.setText2(String.valueOf(fareZone));
-		textFieldZone.setChangedListener2(fareZoneString -> {
-			try {
-				fareZone = Long.parseLong(fareZoneString);
-			} catch (NumberFormatException e) {
-				fareZone = 0;
-			}
-		});
 
 		exitParentList.x = 0;
 		exitParentList.y = EXIT_PANELS_START;
@@ -104,7 +119,6 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 		exitParentList.init(this::addChild);
 		exitDestinationList.init(this::addChild);
 
-		addChild(new ClickableWidget(textFieldZone));
 		addChild(new ClickableWidget(textFieldExitParentLetter));
 		addChild(new ClickableWidget(textFieldExitParentNumber));
 		addChild(new ClickableWidget(textFieldExitDestination));
@@ -113,7 +127,24 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 		addChild(new ClickableWidget(buttonAddExitDestination));
 		addChild(new ClickableWidget(buttonDoneExitDestination));
 
+		IDrawing.setPositionAndWidth(buttonGeneralTab, 0, 0, width / 2);
+		IDrawing.setPositionAndWidth(buttonExitsTab, width / 2, 0, width - width / 2);
+		IDrawing.setPositionAndWidth(buttonDone, SQUARE_SIZE, height - SQUARE_SIZE, width - SQUARE_SIZE * 2);
+		addChild(new ClickableWidget(buttonGeneralTab));
+		addChild(new ClickableWidget(buttonExitsTab));
+		addChild(new ClickableWidget(buttonDone));
 		changeEditingExit(null, -1);
+		selectTab(exitsTab);
+	}
+
+	private void selectTab(boolean exits) {
+		exitsTab = exits;
+		buttonGeneralTab.active = exits;
+		buttonExitsTab.active = !exits;
+		buttonDone.visible = !exits;
+		setNameColorVisible(!exits);
+		for (TextFieldWidgetExtension field : textFieldsZone) field.visible = !exits;
+		updateExitVisibility();
 	}
 
 	@Override
@@ -124,7 +155,7 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 			clickDelay--;
 		}
 
-		textFieldZone.tick2();
+		for (TextFieldWidgetExtension field : textFieldsZone) field.tick2();
 		textFieldExitParentLetter.tick2();
 		textFieldExitParentNumber.tick2();
 		textFieldExitDestination.tick2();
@@ -143,18 +174,25 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 			renderBackground(graphicsHolder);
 			renderTextFields(graphicsHolder);
 
-			final GuiDrawing guiDrawing = new GuiDrawing(graphicsHolder);
-			guiDrawing.beginDrawingRectangle();
-			guiDrawing.drawRectangle(width / 2F, EXIT_PANELS_START - SQUARE_SIZE, width / 2F + 1, height, ARGB_WHITE_TRANSLUCENT);
-			guiDrawing.finishDrawingRectangle();
+			if (exitsTab) {
+				final GuiDrawing guiDrawing = new GuiDrawing(graphicsHolder);
+				guiDrawing.beginDrawingRectangle();
+				guiDrawing.drawRectangle(width / 2F, EXIT_PANELS_START - SQUARE_SIZE, width / 2F + 1, height, ARGB_WHITE_TRANSLUCENT);
+				guiDrawing.finishDrawingRectangle();
 
-			exitParentList.render(graphicsHolder);
-			exitDestinationList.render(graphicsHolder);
+				exitParentList.render(graphicsHolder);
+				exitDestinationList.render(graphicsHolder);
 
-			graphicsHolder.drawCenteredText(stationZoneText, width / 8 * 7, TEXT_PADDING, ARGB_WHITE);
-			graphicsHolder.drawCenteredText(exitParentsText, width / 4, EXIT_PANELS_START - SQUARE_SIZE + TEXT_PADDING, ARGB_WHITE);
-			if (parentExists()) {
-				graphicsHolder.drawCenteredText(exitDestinationsText, 3 * width / 4, EXIT_PANELS_START - SQUARE_SIZE + TEXT_PADDING, ARGB_WHITE);
+				graphicsHolder.drawCenteredText(exitParentsText, width / 4, EXIT_PANELS_START - SQUARE_SIZE + TEXT_PADDING, ARGB_WHITE);
+				if (parentExists()) {
+					graphicsHolder.drawCenteredText(exitDestinationsText, 3 * width / 4, EXIT_PANELS_START - SQUARE_SIZE + TEXT_PADDING, ARGB_WHITE);
+				}
+
+			} else {
+				graphicsHolder.drawCenteredText(stationZoneText, width / 2, SQUARE_SIZE * 3 + TEXT_PADDING, ARGB_WHITE);
+				for (int i = 0; i < 3; i++) {
+					graphicsHolder.drawCenteredText(String.valueOf(i + 1), (width - TEXT_PADDING * 2) * (2 * i + 1) / 6 + TEXT_PADDING, SQUARE_SIZE * 4 - TEXT_HEIGHT, ARGB_LIGHT_GRAY);
+				}
 			}
 
 			super.render(graphicsHolder, mouseX, mouseY, delta);
@@ -179,7 +217,9 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 	@Override
 	protected void saveData() {
 		super.saveData();
-		data.setZone1(fareZone);
+		data.setZone1(fareZones[0]);
+		data.setZone2(fareZones[1]);
+		data.setZone3(fareZones[2]);
 
 		final ObjectArrayList<StationExit> exitsToRemove = new ObjectArrayList<>();
 		final ObjectOpenHashSet<String> visitedExits = new ObjectOpenHashSet<>();
@@ -209,13 +249,19 @@ public class EditStationScreen extends EditNameColorScreenBase<Station> {
 			textFieldExitDestination.setText2("");
 		}
 
-		textFieldExitParentLetter.visible = editingExit != null;
-		textFieldExitParentNumber.visible = editingExit != null;
-		textFieldExitDestination.visible = editingDestinationIndex >= 0;
-		buttonAddExitParent.visible = editingExit == null;
-		buttonDoneExitParent.visible = editingExit != null;
-		buttonAddExitDestination.visible = parentExists() && editingDestinationIndex < 0;
-		buttonDoneExitDestination.visible = editingDestinationIndex >= 0;
+		updateExitVisibility();
+	}
+
+	private void updateExitVisibility() {
+		exitParentList.setVisible(exitsTab);
+		exitDestinationList.setVisible(exitsTab && parentExists());
+		textFieldExitParentLetter.visible = exitsTab && editingExit != null;
+		textFieldExitParentNumber.visible = exitsTab && editingExit != null;
+		textFieldExitDestination.visible = exitsTab && editingDestinationIndex >= 0;
+		buttonAddExitParent.visible = exitsTab && editingExit == null;
+		buttonDoneExitParent.visible = exitsTab && editingExit != null;
+		buttonAddExitDestination.visible = exitsTab && parentExists() && editingDestinationIndex < 0;
+		buttonDoneExitDestination.visible = exitsTab && editingDestinationIndex >= 0;
 		exitDestinationList.x = parentExists() ? width / 2 : width;
 		exitParentList.height = height - EXIT_PANELS_START - (editingExit == null ? SQUARE_SIZE : SQUARE_SIZE * 2 + TEXT_FIELD_PADDING);
 		exitDestinationList.height = height - EXIT_PANELS_START - (editingDestinationIndex >= 0 ? SQUARE_SIZE * 2 + TEXT_FIELD_PADDING : SQUARE_SIZE);

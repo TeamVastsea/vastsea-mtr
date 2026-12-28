@@ -1,6 +1,8 @@
 {
 	"gui.mtr.clear_filters": "Clear Filters",
+	"gui.mtr.depot_schedule": "Schedule",
 	"gui.mtr.filters": "Filters",
+	"gui.mtr.siding_general": "General",
 	"block.minecraft.bedrock_slab": "Bedrock Slab",
 	"block.minecraft.birch_wood_slab": "Birch Wood Slab",
 	"block.minecraft.bone_block_slab": "Bone Slab",
@@ -375,6 +377,7 @@
 	"gui.mtr.separator": "/",
 	"gui.mtr.separator_cjk": "/",
 	"gui.mtr.siding_number": "Siding Number",
+	"gui.mtr.siding_operation": "Operation",
 	"gui.mtr.sidings_in_depot": "Sidings in this depot: %s",
 	"gui.mtr.sound_file": "Sound File",
 	"gui.mtr.station": "%s Station",

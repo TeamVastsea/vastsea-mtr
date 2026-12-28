@@ -22,8 +22,12 @@
 
 | 新特性     | 功能说明及上游状态                         | 官方版本 | 回移难度 | 优先级 | 上游来源                                                                                             | Vastsea 状态 |
 |------------|--------------------------------------------|----------|----------|--------|------------------------------------------------------------------------------------------------------|--------------|
-| 全新 GUI   | 重新设计线路、车站、站台、车辆段等配置界面 | Beta 1   | 高       | P2     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/6d333ecf081d) | 待实现       |
-| 车辆选择器 | 增加分类及筛选能力，便于管理大型资源包     | Beta 1   | 中       | P1     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/1279790aaade) | 待实现       |
+| 全新 GUI   | 重新设计线路、车站、站台、车辆段等配置界面 | Beta 1   | 高       | P2     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/6d333ecf081d) | 已实现，待游戏内验证 |
+| 车辆选择器 | 增加分类及筛选能力，便于管理大型资源包     | Beta 1   | 中       | P1     | [Commit](https://github.com/Minecraft-Transit-Railway/Minecraft-Transit-Railway/commit/1279790aaade) | 已实现，待游戏内验证 |
+
+GUI 回移说明：使用 Forge 1.20.1 现有的映射控件实现 4.1 的功能及布局，暂未引入 Elementa。线路配置集中线路编号、类型、公告和环线方向；车站分为常规与出入口页，支持三个票价区字段；站台提供可搜索的关联线路列表；车辆段分为常规与发车计划页，停车线分为常规、运行控制和手动驾驶页。车辆选择器提供标签多选（同分类取并集、不同分类取交集）、车辆系列折叠、文本搜索、车辆详情、编组排序与复制，并在保存时校验停车线长度和最大编组数量。
+
+验证范围：Forge 1.20.1 完整构建通过（含编译、重映射及打包；Forge 模块无自动化测试用例）。仍需进入游戏检查不同 GUI 缩放比例、颜色选择器返回、配置保存、发车计划切换、车辆筛选组合以及编组保存和重进后的显示。
 
 ### 第二批 · 铁路指示牌模块
 

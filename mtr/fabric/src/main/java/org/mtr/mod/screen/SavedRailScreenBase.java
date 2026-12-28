@@ -17,7 +17,8 @@ import org.mtr.mod.generated.lang.TranslationProvider;
 public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U extends AreaBase<U, T>> extends MTRScreenBase implements IGui {
 
 	protected final T savedRailBase;
-	protected final int textWidth;
+	protected int textWidth;
+	private final int preferredTextWidth;
 	protected final boolean showScheduleControls;
 	protected final WidgetShorterSlider sliderDwellTimeMin;
 	protected final WidgetShorterSlider sliderDwellTimeSec;
@@ -42,7 +43,7 @@ public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U exten
 		for (final MutableText additionalText : additionalTexts) {
 			additionalTextWidths = Math.max(additionalTextWidths, GraphicsHolder.getTextWidth(additionalText));
 		}
-		textWidth = Math.max(GraphicsHolder.getTextWidth(savedRailNumberText), additionalTextWidths) + TEXT_PADDING;
+		preferredTextWidth = Math.max(GraphicsHolder.getTextWidth(savedRailNumberText), additionalTextWidths) + TEXT_PADDING;
 
 		sliderDwellTimeMin = new WidgetShorterSlider(0, 0, (int) Math.floor(MAX_DWELL_TIME / 2F / SECONDS_PER_MINUTE), TranslationProvider.GUI_MTR_ARRIVAL_MIN::getString, null);
 		sliderDwellTimeSec = new WidgetShorterSlider(0, 0, SECONDS_PER_MINUTE * 2 - 1, 10, 2, value -> TranslationProvider.GUI_MTR_ARRIVAL_SEC.getString(value / 2F), null);
@@ -51,6 +52,7 @@ public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U exten
 	@Override
 	protected void init2() {
 		super.init2();
+		textWidth = Math.min(preferredTextWidth, Math.max(30, (width - SQUARE_SIZE * 2) / 2));
 
 		IDrawing.setPositionAndWidth(textFieldSavedRailNumber, SQUARE_SIZE + textWidth + TEXT_FIELD_PADDING / 2, SQUARE_SIZE + TEXT_FIELD_PADDING / 2, width - textWidth - SQUARE_SIZE * 2 - TEXT_FIELD_PADDING);
 		textFieldSavedRailNumber.setText2(savedRailBase.getName());
@@ -59,11 +61,11 @@ public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U exten
 		final int sliderTextWidth = Math.max(GraphicsHolder.getTextWidth(TranslationProvider.GUI_MTR_ARRIVAL_MIN.getMutableText("88")), GraphicsHolder.getTextWidth(TranslationProvider.GUI_MTR_ARRIVAL_SEC.getString("88.8"))) + TEXT_PADDING;
 		sliderDwellTimeMin.setX2(SQUARE_SIZE + textWidth);
 		sliderDwellTimeMin.setHeight(SQUARE_SIZE / 2);
-		sliderDwellTimeMin.setWidth2(width - textWidth - SQUARE_SIZE * 2 - sliderTextWidth);
+		sliderDwellTimeMin.setWidth2(Math.max(10, width - textWidth - SQUARE_SIZE * 2 - sliderTextWidth));
 
 		sliderDwellTimeSec.setX2(SQUARE_SIZE + textWidth);
 		sliderDwellTimeSec.setHeight(SQUARE_SIZE / 2);
-		sliderDwellTimeSec.setWidth2(width - textWidth - SQUARE_SIZE * 2 - sliderTextWidth);
+		sliderDwellTimeSec.setWidth2(Math.max(10, width - textWidth - SQUARE_SIZE * 2 - sliderTextWidth));
 
 		addChild(new ClickableWidget(textFieldSavedRailNumber));
 		if (showScheduleControls) {
@@ -90,7 +92,7 @@ public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U exten
 	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
 		try {
 			renderBackground(graphicsHolder);
-			graphicsHolder.drawText(savedRailNumberText, SQUARE_SIZE, SQUARE_SIZE + TEXT_FIELD_PADDING / 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
+			drawSavedRailLabel(graphicsHolder, savedRailNumberText, SQUARE_SIZE + TEXT_FIELD_PADDING / 2 + TEXT_PADDING);
 			super.render(graphicsHolder, mouseX, mouseY, delta);
 		} catch (Exception e) {
 			Init.LOGGER.error("", e);
@@ -100,6 +102,15 @@ public abstract class SavedRailScreenBase<T extends SavedRailBase<T, U>, U exten
 	@Override
 	public boolean isPauseScreen2() {
 		return false;
+	}
+
+	protected void drawSavedRailLabel(GraphicsHolder graphicsHolder, MutableText label, int y) {
+		final int labelWidth = GraphicsHolder.getTextWidth(label);
+		graphicsHolder.push();
+		graphicsHolder.translate(SQUARE_SIZE, 0, 0);
+		graphicsHolder.scale(Math.min(1F, (float) Math.max(1, textWidth - TEXT_PADDING) / Math.max(1, labelWidth)), 1, 1);
+		graphicsHolder.drawText(label, 0, y, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
+		graphicsHolder.pop();
 	}
 
 	protected abstract TranslationProvider.TranslationHolder getNumberStringKey();

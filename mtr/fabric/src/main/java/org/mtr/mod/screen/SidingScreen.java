@@ -19,6 +19,8 @@ import org.mtr.mod.packet.PacketUpdateData;
 public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements Icons {
 
 	private final ButtonWidgetExtension buttonSelectTrain;
+	private final ButtonWidgetExtension buttonGeneral, buttonOperation, buttonManual, buttonDone;
+	private int selectedTab;
 	private final CheckboxWidgetExtension buttonUnlimitedTrains;
 	private final TextFieldWidgetExtension textFieldMaxTrains;
 	private final WidgetShorterSlider sliderAccelerationConstant;
@@ -45,8 +47,15 @@ public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements 
 
 	public SidingScreen(Siding siding, TransportMode transportMode, ScreenExtension previousScreenExtension) {
 		super(siding, transportMode, previousScreenExtension, SELECTED_TRAIN_TEXT, MAX_TRAINS_TEXT, ACCELERATION_CONSTANT_TEXT, DECELERATION_CONSTANT_TEXT, DELAYED_VEHICLE_SPEED_INCREASE_PERCENTAGE_TEXT, DELAYED_VEHICLE_REDUCE_DWELL_TIME_PERCENTAGE_TEXT, MANUAL_TO_AUTOMATIC_TIME, MAX_MANUAL_SPEED);
-		buttonSelectTrain = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, button -> MinecraftClient.getInstance().openScreen(new Screen(new VehicleSelectorScreen(savedRailBase, this))));
+		buttonSelectTrain = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, button -> {
+			saveData();
+			MinecraftClient.getInstance().openScreen(new Screen(new VehicleSelectorScreen(savedRailBase, this)));
+		});
 		buttonSelectTrain.setMessage2(new Text(TextHelper.translatable("selectWorld.edit").data));
+		buttonGeneral = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.siding_general"), button -> selectTab(0));
+		buttonOperation = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.mtr.siding_operation"), button -> selectTab(1));
+		buttonManual = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_IS_MANUAL.getMutableText(), button -> selectTab(2));
+		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
 		textFieldMaxTrains = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, MAX_TRAINS_TEXT_LENGTH, TextCase.DEFAULT, "\\D", null);
 		sliderAccelerationConstant = new WidgetShorterSlider(0, MAX_TRAINS_WIDTH * 2, (int) Math.round((Siding.MAX_ACCELERATION - Siding.MIN_ACCELERATION) * SLIDER_SCALE), SidingScreen::accelerationSliderFormatter, null);
 		sliderDecelerationConstant = new WidgetShorterSlider(0, MAX_TRAINS_WIDTH * 2, (int) Math.round((Siding.MAX_ACCELERATION - Siding.MIN_ACCELERATION) * SLIDER_SCALE), SidingScreen::accelerationSliderFormatter, null);
@@ -151,6 +160,48 @@ public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements 
 			addChild(new ClickableWidget(sliderMaxManualSpeed));
 		}
 
+		if (showScheduleControls) {
+			final int tabWidth = width / 3;
+			IDrawing.setPositionAndWidth(buttonGeneral, 0, 0, tabWidth);
+			IDrawing.setPositionAndWidth(buttonOperation, tabWidth, 0, tabWidth);
+			IDrawing.setPositionAndWidth(buttonManual, tabWidth * 2, 0, width - tabWidth * 2);
+			addChild(new ClickableWidget(buttonGeneral));
+			addChild(new ClickableWidget(buttonOperation));
+			addChild(new ClickableWidget(buttonManual));
+		}
+		IDrawing.setPositionAndWidth(buttonDone, SQUARE_SIZE, height - SQUARE_SIZE, width - SQUARE_SIZE * 2);
+		addChild(new ClickableWidget(buttonDone));
+		// Group the controls so every page fits the ordinary GUI scale.
+		IDrawing.setPositionAndWidth(buttonIsManual, SQUARE_SIZE, SQUARE_SIZE * 3 + TEXT_FIELD_PADDING, width - SQUARE_SIZE * 2);
+		sliderMaxManualSpeed.setY2(SQUARE_SIZE * 4 + TEXT_FIELD_PADDING);
+		sliderDwellTimeMin.setY2(SQUARE_SIZE * 5 + TEXT_FIELD_PADDING);
+		sliderDwellTimeSec.setY2(SQUARE_SIZE * 11 / 2 + TEXT_FIELD_PADDING);
+		sliderAccelerationConstant.setY2(SQUARE_SIZE * 3 + TEXT_FIELD_PADDING);
+		sliderDecelerationConstant.setY2(SQUARE_SIZE * 4 + TEXT_FIELD_PADDING);
+		sliderDelayedVehicleSpeedIncreasePercentage.setY2(SQUARE_SIZE * 5 + TEXT_FIELD_PADDING);
+		sliderDelayedVehicleReduceDwellTimePercentage.setY2(SQUARE_SIZE * 6 + TEXT_FIELD_PADDING);
+		IDrawing.setPositionAndWidth(buttonEarlyVehicleIncreaseDwellTime, SQUARE_SIZE, SQUARE_SIZE * 7 + TEXT_FIELD_PADDING, width - SQUARE_SIZE * 2);
+		for (WidgetShorterSlider slider : new WidgetShorterSlider[]{sliderAccelerationConstant, sliderDecelerationConstant,
+				sliderDelayedVehicleSpeedIncreasePercentage, sliderDelayedVehicleReduceDwellTimePercentage, sliderMaxManualSpeed}) {
+			slider.setWidth2(Math.max(10, Math.min(MAX_TRAINS_WIDTH * 2, width - textWidth - SQUARE_SIZE * 2 - 96)));
+		}
+		selectTab(selectedTab);
+	}
+
+	private void selectTab(int tab) {
+		selectedTab = tab;
+		buttonGeneral.active = tab != 0;
+		buttonOperation.active = tab != 1;
+		buttonManual.active = tab != 2;
+		buttonSelectTrain.visible = tab == 0;
+		buttonUnlimitedTrains.visible = showScheduleControls && tab == 0;
+		textFieldMaxTrains.visible = showScheduleControls && tab == 0;
+		sliderAccelerationConstant.visible = tab == 1;
+		sliderDecelerationConstant.visible = tab == 1;
+		sliderDelayedVehicleSpeedIncreasePercentage.visible = tab == 1;
+		sliderDelayedVehicleReduceDwellTimePercentage.visible = tab == 1;
+		buttonEarlyVehicleIncreaseDwellTime.visible = tab == 1;
+		buttonIsManual.visible = tab == 2;
 		setButtons();
 	}
 
@@ -163,22 +214,35 @@ public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements 
 	@Override
 	public void render(GraphicsHolder graphicsHolder, int mouseX, int mouseY, float delta) {
 		super.render(graphicsHolder, mouseX, mouseY, delta);
-		graphicsHolder.drawText(SELECTED_TRAIN_TEXT, SQUARE_SIZE, SQUARE_SIZE * 2 + TEXT_FIELD_PADDING + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-		if (showScheduleControls) {
-			graphicsHolder.drawText(MAX_TRAINS_TEXT, SQUARE_SIZE, SQUARE_SIZE * 3 + TEXT_FIELD_PADDING * 3 / 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			graphicsHolder.drawText(ACCELERATION_CONSTANT_TEXT, SQUARE_SIZE, SQUARE_SIZE * 4 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			graphicsHolder.drawText(DECELERATION_CONSTANT_TEXT, SQUARE_SIZE, SQUARE_SIZE * 5 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			graphicsHolder.drawText(DELAYED_VEHICLE_SPEED_INCREASE_PERCENTAGE_TEXT, SQUARE_SIZE, SQUARE_SIZE * 6 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			graphicsHolder.drawText(DELAYED_VEHICLE_REDUCE_DWELL_TIME_PERCENTAGE_TEXT, SQUARE_SIZE, SQUARE_SIZE * 7 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			if (buttonIsManual.isChecked2()) {
-				graphicsHolder.drawText(MAX_MANUAL_SPEED, SQUARE_SIZE, SQUARE_SIZE * 10 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-				graphicsHolder.drawText(MANUAL_TO_AUTOMATIC_TIME, SQUARE_SIZE, SQUARE_SIZE * 11 + TEXT_FIELD_PADDING * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
-			}
+		if (selectedTab == 0) {
+			drawLabel(graphicsHolder, SELECTED_TRAIN_TEXT, SQUARE_SIZE * 2 + TEXT_FIELD_PADDING);
+			if (showScheduleControls) drawLabel(graphicsHolder, MAX_TRAINS_TEXT, SQUARE_SIZE * 3 + TEXT_FIELD_PADDING * 3 / 2);
+		} else if (selectedTab == 1) {
+			drawLabel(graphicsHolder, ACCELERATION_CONSTANT_TEXT, sliderAccelerationConstant.getY2());
+			drawLabel(graphicsHolder, DECELERATION_CONSTANT_TEXT, sliderDecelerationConstant.getY2());
+			drawLabel(graphicsHolder, DELAYED_VEHICLE_SPEED_INCREASE_PERCENTAGE_TEXT, sliderDelayedVehicleSpeedIncreasePercentage.getY2());
+			drawLabel(graphicsHolder, DELAYED_VEHICLE_REDUCE_DWELL_TIME_PERCENTAGE_TEXT, sliderDelayedVehicleReduceDwellTimePercentage.getY2());
+		} else if (buttonIsManual.isChecked2()) {
+			drawLabel(graphicsHolder, MAX_MANUAL_SPEED, sliderMaxManualSpeed.getY2());
+			drawLabel(graphicsHolder, MANUAL_TO_AUTOMATIC_TIME, sliderDwellTimeMin.getY2());
 		}
+	}
+
+	private void drawLabel(GraphicsHolder graphicsHolder, MutableText text, int y) {
+		drawSavedRailLabel(graphicsHolder, text, y + TEXT_PADDING);
 	}
 
 	@Override
 	public void onClose2() {
+		saveData();
+		super.onClose2();
+	}
+
+	private void saveData() {
+		if (!showScheduleControls) {
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addSiding(savedRailBase)));
+			return;
+		}
 		int maxTrains;
 		try {
 			maxTrains = Math.max(0, Integer.parseInt(textFieldMaxTrains.getText2()));
@@ -218,7 +282,6 @@ public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements 
 
 		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketUpdateData(new UpdateDataRequest(MinecraftClientData.getDashboardInstance()).addSiding(savedRailBase)));
 
-		super.onClose2();
 	}
 
 	@Override
@@ -227,9 +290,10 @@ public class SidingScreen extends SavedRailScreenBase<Siding, Depot> implements 
 	}
 
 	private void setButtons() {
-		sliderMaxManualSpeed.visible = buttonIsManual.isChecked2();
-		sliderDwellTimeMin.visible = buttonIsManual.isChecked2();
-		sliderDwellTimeSec.visible = buttonIsManual.isChecked2();
+		final boolean manualVisible = selectedTab == 2 && buttonIsManual.isChecked2();
+		sliderMaxManualSpeed.visible = manualVisible;
+		sliderDwellTimeMin.visible = manualVisible;
+		sliderDwellTimeSec.visible = manualVisible;
 	}
 
 	private static String accelerationSliderFormatter(int value) {

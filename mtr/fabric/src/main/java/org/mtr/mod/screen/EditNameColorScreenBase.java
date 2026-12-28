@@ -17,6 +17,8 @@ public abstract class EditNameColorScreenBase<T extends NameColorDataBase> exten
 	private int nameStart;
 	private int colorStart;
 	private int colorEnd;
+	private int headerOffset;
+	private boolean initialized;
 
 	protected final T data;
 	private final MutableText nameText;
@@ -43,8 +45,8 @@ public abstract class EditNameColorScreenBase<T extends NameColorDataBase> exten
 
 	@Override
 	public void onClose2() {
-		super.onClose2();
 		saveData();
+		super.onClose2();
 	}
 
 	@Override
@@ -53,25 +55,39 @@ public abstract class EditNameColorScreenBase<T extends NameColorDataBase> exten
 	}
 
 	protected void setPositionsAndInit(int nameStart, int colorStart, int colorEnd) {
+		setPositionsAndInit(nameStart, colorStart, colorEnd, 0);
+	}
+
+	protected void setPositionsAndInit(int nameStart, int colorStart, int colorEnd, int headerOffset) {
+		this.headerOffset = headerOffset;
 		this.nameStart = nameStart;
 		this.colorStart = colorStart;
 		this.colorEnd = colorEnd;
 
 		super.init2();
-		final int yStart = SQUARE_SIZE + TEXT_FIELD_PADDING / 2;
+		final int yStart = headerOffset + SQUARE_SIZE + TEXT_FIELD_PADDING / 2;
 		IDrawing.setPositionAndWidth(textFieldName, nameStart + TEXT_FIELD_PADDING / 2, yStart, colorStart - nameStart - TEXT_FIELD_PADDING);
 		IDrawing.setPositionAndWidth(colorSelector, colorStart + TEXT_FIELD_PADDING / 2, yStart, colorEnd - colorStart - TEXT_FIELD_PADDING);
 
-		textFieldName.setText2(data.getName());
-		colorSelector.setColor(data.getColor());
+		if (!initialized) {
+			textFieldName.setText2(data.getName());
+			colorSelector.setColor(data.getColor());
+			initialized = true;
+		}
 
 		addChild(new ClickableWidget(textFieldName));
 		addChild(new ClickableWidget(colorSelector));
 	}
 
+	protected void setNameColorVisible(boolean visible) {
+		textFieldName.visible = visible;
+		colorSelector.visible = visible;
+	}
+
 	protected void renderTextFields(GraphicsHolder graphicsHolder) {
-		graphicsHolder.drawCenteredText(nameText, (nameStart + colorStart) / 2, TEXT_PADDING, ARGB_WHITE);
-		graphicsHolder.drawCenteredText(colorText, (colorStart + colorEnd) / 2, TEXT_PADDING, ARGB_WHITE);
+		if (!textFieldName.visible) return;
+		graphicsHolder.drawCenteredText(nameText, (nameStart + colorStart) / 2, headerOffset + TEXT_PADDING, ARGB_WHITE);
+		graphicsHolder.drawCenteredText(colorText, (colorStart + colorEnd) / 2, headerOffset + TEXT_PADDING, ARGB_WHITE);
 	}
 
 	protected void saveData() {

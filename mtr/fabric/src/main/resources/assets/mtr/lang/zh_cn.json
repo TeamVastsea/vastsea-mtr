@@ -1,4 +1,7 @@
 {
+	"gui.mtr.depot_schedule": "发车计划",
+	"gui.mtr.siding_general": "常规",
+	"gui.mtr.siding_operation": "运行控制",
 	"gui.mtr.filters": "筛选",
 	"gui.mtr.clear_filters": "清除筛选",
 	"options.mtr.distant_horizons": "Distant Horizons",

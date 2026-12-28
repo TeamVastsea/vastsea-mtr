@@ -33,11 +33,13 @@ public class EditRouteScreen extends EditNameColorScreenBase<Route> implements I
 
 	private final boolean isCircular;
 
-	private static final int CHECKBOX_WIDTH = 160;
+	private boolean initialized;
+	private final ButtonWidgetExtension buttonDone;
 
 	public EditRouteScreen(Route route, ScreenExtension previousScreenExtension) {
 		super(route, TranslationProvider.GUI_MTR_ROUTE_NAME, TranslationProvider.GUI_MTR_ROUTE_COLOR, previousScreenExtension);
 
+		buttonDone = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TextHelper.translatable("gui.done"), button -> onClose2());
 		textFieldLightRailRouteNumber = new TextFieldWidgetExtension(0, 0, 0, SQUARE_SIZE, 256, TextCase.DEFAULT, null, null);
 		buttonRouteType = new ButtonWidgetExtension(0, 0, 0, SQUARE_SIZE, TranslationProvider.GUI_MTR_ADD_VALUE.getMutableText(), button -> setRouteType(route, route.getRouteType().next()));
 		buttonIsRouteHidden = new CheckboxWidgetExtension(0, 0, 0, SQUARE_SIZE, true, this::setIsRouteHidden);
@@ -50,8 +52,8 @@ public class EditRouteScreen extends EditNameColorScreenBase<Route> implements I
 		buttonIsAntiClockwiseRoute.setMessage2(TranslationProvider.GUI_MTR_IS_ANTICLOCKWISE_ROUTE.getText());
 
 		if (!route.getRoutePlatforms().isEmpty()) {
-			final Station firstStation = Utilities.getElement(route.getRoutePlatforms(), 0).platform.area;
-			final Station lastStation = Utilities.getElement(route.getRoutePlatforms(), -1).platform.area;
+			final Station firstStation = Utilities.getElement(route.getRoutePlatforms(), 0).platform == null ? null : Utilities.getElement(route.getRoutePlatforms(), 0).platform.area;
+			final Station lastStation = Utilities.getElement(route.getRoutePlatforms(), -1).platform == null ? null : Utilities.getElement(route.getRoutePlatforms(), -1).platform.area;
 			isCircular = firstStation != null && lastStation != null && firstStation.getId() == lastStation.getId();
 		} else {
 			isCircular = false;
@@ -60,18 +62,19 @@ public class EditRouteScreen extends EditNameColorScreenBase<Route> implements I
 
 	@Override
 	protected void init2() {
-		setPositionsAndInit(SQUARE_SIZE, width / 4 * 3 - SQUARE_SIZE, width - SQUARE_SIZE);
+		setPositionsAndInit(SQUARE_SIZE, width * 3 / 4, width - SQUARE_SIZE);
 
-		IDrawing.setPositionAndWidth(buttonRouteType, SQUARE_SIZE, SQUARE_SIZE * 3, CHECKBOX_WIDTH);
+		final int fieldWidth = Math.max(1, width - SQUARE_SIZE * 2);
+		IDrawing.setPositionAndWidth(textFieldLightRailRouteNumber, SQUARE_SIZE + TEXT_FIELD_PADDING / 2, SQUARE_SIZE * 3 + TEXT_FIELD_PADDING / 2, fieldWidth - TEXT_FIELD_PADDING);
+		final int settingsY = SQUARE_SIZE * 4 + TEXT_FIELD_PADDING;
+		IDrawing.setPositionAndWidth(buttonRouteType, SQUARE_SIZE, settingsY, fieldWidth);
+		IDrawing.setPositionAndWidth(buttonIsRouteHidden, SQUARE_SIZE, settingsY + SQUARE_SIZE, fieldWidth);
+		IDrawing.setPositionAndWidth(buttonDisableNextStationAnnouncements, SQUARE_SIZE, settingsY + SQUARE_SIZE * 2, fieldWidth);
+		IDrawing.setPositionAndWidth(buttonIsClockwiseRoute, SQUARE_SIZE, settingsY + SQUARE_SIZE * 3, fieldWidth / 2);
+		IDrawing.setPositionAndWidth(buttonIsAntiClockwiseRoute, SQUARE_SIZE + fieldWidth / 2, settingsY + SQUARE_SIZE * 3, fieldWidth / 2);
+		IDrawing.setPositionAndWidth(buttonDone, SQUARE_SIZE, height - SQUARE_SIZE, fieldWidth);
+		addChild(new ClickableWidget(buttonDone));
 		setRouteType(data, data.getRouteType());
-
-		IDrawing.setPositionAndWidth(buttonIsRouteHidden, SQUARE_SIZE, SQUARE_SIZE * 4, CHECKBOX_WIDTH);
-		IDrawing.setPositionAndWidth(buttonDisableNextStationAnnouncements, SQUARE_SIZE, SQUARE_SIZE * 5, CHECKBOX_WIDTH);
-		IDrawing.setPositionAndWidth(textFieldLightRailRouteNumber, SQUARE_SIZE + TEXT_FIELD_PADDING / 2, SQUARE_SIZE * 7 + TEXT_FIELD_PADDING / 2, CHECKBOX_WIDTH - TEXT_FIELD_PADDING);
-		textFieldLightRailRouteNumber.setText2(data.getRouteNumber());
-
-		IDrawing.setPositionAndWidth(buttonIsClockwiseRoute, SQUARE_SIZE, SQUARE_SIZE * 8 + TEXT_FIELD_PADDING, CHECKBOX_WIDTH);
-		IDrawing.setPositionAndWidth(buttonIsAntiClockwiseRoute, SQUARE_SIZE, SQUARE_SIZE * 9 + TEXT_FIELD_PADDING, CHECKBOX_WIDTH);
 
 		if (data.getTransportMode().hasRouteTypeVariation) {
 			addChild(new ClickableWidget(buttonRouteType));
@@ -84,10 +87,14 @@ public class EditRouteScreen extends EditNameColorScreenBase<Route> implements I
 			addChild(new ClickableWidget(buttonIsAntiClockwiseRoute));
 		}
 
-		setIsRouteHidden(data.getHidden());
-		InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketCheckRouteIdHasDisabledAnnouncements(data.getId(), this::setDisableNextStationAnnouncements));
-		setIsClockwise(data.getCircularState() == Route.CircularState.CLOCKWISE);
-		setIsAntiClockwise(data.getCircularState() == Route.CircularState.ANTICLOCKWISE);
+		if (!initialized) {
+			textFieldLightRailRouteNumber.setText2(data.getRouteNumber());
+			setIsRouteHidden(data.getHidden());
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketCheckRouteIdHasDisabledAnnouncements(data.getId(), this::setDisableNextStationAnnouncements));
+			setIsClockwise(data.getCircularState() == Route.CircularState.CLOCKWISE);
+			setIsAntiClockwise(data.getCircularState() == Route.CircularState.ANTICLOCKWISE);
+			initialized = true;
+		}
 	}
 
 	@Override
@@ -97,13 +104,19 @@ public class EditRouteScreen extends EditNameColorScreenBase<Route> implements I
 			renderTextFields(graphicsHolder);
 
 			if (textFieldLightRailRouteNumber.visible) {
-				graphicsHolder.drawText(lightRailRouteNumberText, SQUARE_SIZE, SQUARE_SIZE * 6 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
+				graphicsHolder.drawText(lightRailRouteNumberText, SQUARE_SIZE, SQUARE_SIZE * 2 + TEXT_PADDING, ARGB_WHITE, false, GraphicsHolder.getDefaultLight());
 			}
 
 			super.render(graphicsHolder, mouseX, mouseY, delta);
 		} catch (Exception e) {
 			Init.LOGGER.error("", e);
 		}
+	}
+
+	@Override
+	public void tick2() {
+		super.tick2();
+		textFieldLightRailRouteNumber.tick2();
 	}
 
 	@Override
