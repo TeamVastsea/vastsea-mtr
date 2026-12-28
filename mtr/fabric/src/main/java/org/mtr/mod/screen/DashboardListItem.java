@@ -29,6 +29,10 @@ public class DashboardListItem implements Comparable<DashboardListItem> {
 		return name;
 	}
 
+	public String getSearchText() {
+		return getName(true);
+	}
+
 	public int getColor(boolean formatted) {
 		return color;
 	}

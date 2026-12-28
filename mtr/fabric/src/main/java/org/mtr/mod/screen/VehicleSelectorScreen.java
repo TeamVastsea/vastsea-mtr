@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -237,8 +238,8 @@ public class VehicleSelectorScreen extends MTRScreenBase implements Icons, IGui 
 		CustomResourceLoader.iterateVehicles(siding.getTransportMode(), resource -> {
 			if (matchingIds.values().stream().allMatch(ids -> ids.contains(resource.getId()))) {
 				final String family = families.get(resource.getId());
-				final String name = (family == null ? "" : family + " / ") + resource.getName().getString();
-				final VehicleItem item = new VehicleItem(available.size(), name, resource, canAppend(toCar(resource)));
+				final String name = (family == null ? "" : translateTag("family", family) + " / ") + resource.getName().getString();
+				final VehicleItem item = new VehicleItem(available.size(), name, family, resource, canAppend(toCar(resource)));
 				if (family == null) {
 					available.add(item);
 				} else {
@@ -297,13 +298,24 @@ public class VehicleSelectorScreen extends MTRScreenBase implements Icons, IGui 
 		}
 	}
 
+	private static String translateTag(String category, String value) {
+		final String key = "gui.mtr.vehicle_tag." + category.toLowerCase(Locale.ROOT) + "." + value.toLowerCase(Locale.ROOT);
+		final String translated = TextHelper.translatable(key).getString();
+		return translated.equals(key) ? value : translated;
+	}
+
 	private static class TagItem extends DashboardListItem {
 		private final String category, value;
 
 		private TagItem(long id, String category, String value, boolean selected) {
-			super(id, (selected ? "✓ " : "") + category + ": " + value, selected ? 0x4CAF50 : ARGB_GRAY);
+			super(id, (selected ? "✓ " : "") + translateTag("category", category) + ": " + translateTag(category, value), selected ? 0x4CAF50 : ARGB_GRAY);
 			this.category = category;
 			this.value = value;
+		}
+
+		@Override
+		public String getSearchText() {
+			return super.getSearchText() + " " + category + ":" + value;
 		}
 	}
 
@@ -311,17 +323,29 @@ public class VehicleSelectorScreen extends MTRScreenBase implements Icons, IGui 
 		private final String family;
 
 		private FamilyItem(String family, int count, int color, boolean expanded) {
-			super(-1, (expanded ? "▼ " : "▶ ") + family + " (" + count + ")", color);
+			super(-1, (expanded ? "▼ " : "▶ ") + translateTag("family", family) + " (" + count + ")", color);
 			this.family = family;
+		}
+
+		@Override
+		public String getSearchText() {
+			return super.getSearchText() + " " + family;
 		}
 	}
 
 	private static class VehicleItem extends DashboardListItem {
 		private final VehicleResource resource;
+		private final String family;
 
-		private VehicleItem(long id, String name, VehicleResource resource, boolean fits) {
+		private VehicleItem(long id, String name, String family, VehicleResource resource, boolean fits) {
 			super(id, (fits ? "" : WARNING + " ") + name, resource.getColor());
 			this.resource = resource;
+			this.family = family == null ? "" : family;
+		}
+
+		@Override
+		public String getSearchText() {
+			return super.getSearchText() + " " + family + " " + resource.getId();
 		}
 	}
 }
