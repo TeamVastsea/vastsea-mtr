@@ -26,6 +26,7 @@ import java.awt.Color;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 public class VehicleSelectorScreen extends ElementaFormScreen implements Icons {
 
@@ -162,29 +163,39 @@ public class VehicleSelectorScreen extends ElementaFormScreen implements Icons {
 			});
 		}));
 
+		// Group the complete catalog first. Filtering changes the visible children,
+		// never whether a family is grouped or whether it is expanded.
 		final Map<String, List<VehicleResource>> groups = new TreeMap<>();
 		final List<VehicleResource> ungrouped = new ArrayList<>();
+		final Predicate<VehicleResource> visible = resource ->
+				matchingIds.values().stream().allMatch(ids -> ids.contains(resource.getId())) &&
+				matches(availableSearch, resource.getName().getString() + " " + resource.getId());
 		CustomResourceLoader.iterateVehicles(siding.getTransportMode(), resource -> {
-			if (!matchingIds.values().stream().allMatch(ids -> ids.contains(resource.getId()))) return;
 			final String family = families.get(resource.getId());
-			final String name = resource.getName().getString() + " " + resource.getId() + (family == null ? "" : " " + family + " " + translateTag("family", family));
-			if (!matches(availableSearch, name)) return;
-			if (family == null) ungrouped.add(resource);
-			else groups.computeIfAbsent(family, key -> new ArrayList<>()).add(resource);
+			if (family == null) {
+				if (visible.test(resource)) ungrouped.add(resource);
+			} else {
+				groups.computeIfAbsent(family, key -> new ArrayList<>()).add(resource);
+			}
 		});
 		final Comparator<VehicleResource> order = Comparator.comparing(resource -> resource.getName().getString());
 		ungrouped.sort(order);
 		ungrouped.forEach(this::availableRow);
-		groups.forEach((family, members) -> {
-			members.sort(order);
-			final boolean expanded = expandedFamilies.contains(family);
-			if (members.size() > 1 && availableSearch.getText().isEmpty()) {
+		groups.forEach((family, familyMembers) -> {
+			final List<VehicleResource> members = new ArrayList<>();
+			for (VehicleResource resource : familyMembers) {
+				if (visible.test(resource)) members.add(resource);
+			}
+			if (members.isEmpty()) return;
+			if (familyMembers.size() > 1) {
+				final boolean expanded = expandedFamilies.contains(family);
 				button(availableRows, (expanded ? "▼ " : "▶ ") + translateTag("family", family) + " (" + members.size() + ")", () -> {
 					if (!expandedFamilies.add(family)) expandedFamilies.remove(family);
 					refreshLists = true;
 				});
 				if (!expanded) return;
 			}
+			members.sort(order);
 			members.forEach(this::availableRow);
 		});
 
