@@ -1,4 +1,4 @@
-name: MTR Forge release build
+name: MTR Forge and Fabric release build
 
 on:
   workflow_dispatch:
@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: error
 
   jar:
-    name: Build universal Forge JAR
+    name: Build universal Forge and Fabric JARs
     needs: natives
     runs-on: ubuntu-22.04
     steps:
@@ -102,8 +102,17 @@ jobs:
           path: native-resources
       - name: Build Forge release
         run: ./build-forge.sh --release native-resources
+      - name: Build and test Fabric release
+        run: |
+          ./gradlew :mtr:fabric:setupFiles -PminecraftVersion=1.20.1
+          ./gradlew :mtr:common:test :mtr:fabric:build -PminecraftVersion=1.20.1 -PmeshOptimizerNativesDirectory="$PWD/native-resources" -PmeshOptimizerRequireAllPlatforms=true
       - uses: actions/upload-artifact@v4
         with:
           name: MTR-forge-universal
           path: mtr/build/release/MTR-forge-*.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MTR-fabric-universal
+          path: mtr/build/release/MTR-fabric-*.jar
           if-no-files-found: error
