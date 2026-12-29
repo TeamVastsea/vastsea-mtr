@@ -11,7 +11,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import org.mtr.mapping.holder.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.mtr.mod.Init;
 import org.mtr.mod.screen.DashboardMapCompat;
 import org.mtr.mod.screen.WorldMap;
@@ -69,7 +69,7 @@ public final class SharedDashboardMap extends DashboardMapCompat {
 					Minecraft.getInstance().getTextureManager().register(alias, new BorrowedTexture(id));
 					return alias;
 				});
-				callback.accept(new Tile(new Identifier(location), x, z, size));
+				callback.accept(new Tile(location, x, z, size));
 			});
 		} catch (ReflectiveOperationException | LinkageError exception) {
 			failed = true;

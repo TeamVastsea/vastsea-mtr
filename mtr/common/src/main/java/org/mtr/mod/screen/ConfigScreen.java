@@ -1,0 +1,340 @@
+package org.mtr.mod.screen;
+
+import net.minecraft.Util;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
+import org.mtr.mod.render.engine.OptimizedRenderer;
+import org.mtr.mod.render.engine.GuiBatch;
+import org.mtr.mod.render.engine.GraphicsContext;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
+import org.mtr.mod.Init;
+import org.mtr.mod.Keys;
+import org.mtr.mod.Patreon;
+import org.mtr.mod.client.DynamicTextureCache;
+import org.mtr.mod.client.IDrawing;
+import org.mtr.mod.config.Client;
+import org.mtr.mod.config.Config;
+import org.mtr.mod.data.IGui;
+import org.mtr.mod.generated.lang.TranslationProvider;
+import org.mtr.mod.render.DistantHorizonsCompat;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+
+public class ConfigScreen extends MTRScreenBase implements IGui {
+
+	private final Client client = Config.getClient();
+	@Nullable
+	private final DistantHorizonsCompat distantHorizons = DistantHorizonsCompat.instance;
+
+	private final MtrButton buttonDistantHorizons;
+	private final MtrButton buttonShowAnnouncementMessages;
+	private final MtrButton buttonUseTTSAnnouncements;
+	private final MtrButton buttonHideTranslucentParts;
+	private final MtrButton buttonLanguageOptions;
+	private final WidgetShorterSlider sliderDynamicTextureResolution;
+	private final WidgetShorterSlider sliderTrainOscillationMultiplier;
+	private final MtrButton buttonDefaultRail3D;
+	private final MtrButton buttonExperimental;
+	private final MtrButton buttonUseMTRFont;
+	private final MtrButton buttonDisableShadowsForShaders;
+	private final MtrButton buttonSupportPatreon;
+
+	private final List<Option> options = new ArrayList<>();
+	private int scrollOffset;
+	private int contentHeight;
+	private boolean draggingScrollbar;
+
+	private static final int CONTENT_TOP = 46;
+	private static final int SCROLLBAR_WIDTH = 6;
+	private static final ResourceLocation HEADER_LOGO = new ResourceLocation("mtr:textures/block/sign/logo.png");
+	private static final int HEADER_LOGO_SIZE = 40;
+	private static final int BUTTON_WIDTH = 60;
+	private static final int BUTTON_HEIGHT = TEXT_HEIGHT * 2;
+
+	public ConfigScreen(@Nullable Screen previousScreen) {
+		super(previousScreen);
+
+		buttonDistantHorizons = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.translatable("menu.options"), button -> {
+			if (distantHorizons != null) {
+				saveSliderValues();
+				net.minecraft.client.Minecraft.getInstance().setScreen(new DistantHorizonsConfigScreen(this, distantHorizons));
+			}
+		});
+		buttonShowAnnouncementMessages = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleChatAnnouncements();
+			setButtonText(button, client.getChatAnnouncements());
+		});
+		buttonUseTTSAnnouncements = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleTextToSpeechAnnouncements();
+			setButtonText(button, client.getTextToSpeechAnnouncements());
+		});
+		buttonHideTranslucentParts = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleHideTranslucentParts();
+			setButtonText(button, client.getHideTranslucentParts());
+		});
+		buttonLanguageOptions = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.cycleLanguageDisplay();
+			button.setMessage(client.getLanguageDisplay().translationKey.getText());
+		});
+		sliderDynamicTextureResolution = new WidgetShorterSlider(0, 0, Client.DYNAMIC_RESOLUTION_COUNT - 1, String::valueOf, null);
+		sliderTrainOscillationMultiplier = new WidgetShorterSlider(0, 0, Client.TRAIN_OSCILLATION_COUNT, i -> (i * 10) + "%", null);
+		buttonDefaultRail3D = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleDefaultRail3D();
+			setButtonText(button, client.getDefaultRail3D());
+		});
+		buttonExperimental = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.translatable("menu.options"), button -> {
+			saveSliderValues();
+			net.minecraft.client.Minecraft.getInstance().setScreen(new ExperimentalConfigScreen(this));
+		});
+		buttonUseMTRFont = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleUseMTRFont();
+			setButtonText(button, client.getUseMTRFont());
+		});
+		buttonDisableShadowsForShaders = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> {
+			client.toggleDisableShadowsForShaders();
+			setButtonText(button, client.getDisableShadowsForShaders());
+		});
+		buttonSupportPatreon = new MtrButton(0, 0, 0, BUTTON_HEIGHT, Component.literal(""), button -> Util.getPlatform().openUri("https://www.patreon.com/minecraft_transit_railway"));
+	}
+
+	@Override
+	protected void init() {
+		super.init();
+
+		options.clear();
+		int startY = CONTENT_TOP - BUTTON_HEIGHT;
+		int i = 1;
+		if (distantHorizons != null) {
+			IDrawing.setPositionAndWidth(buttonDistantHorizons, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+			options.add(new Option(buttonDistantHorizons, buttonDistantHorizons::setY));
+		}
+		IDrawing.setPositionAndWidth(buttonShowAnnouncementMessages, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonUseTTSAnnouncements, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonHideTranslucentParts, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonLanguageOptions, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(sliderDynamicTextureResolution, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH - TEXT_PADDING - GraphicsContext.getTextWidth("100%"));
+		IDrawing.setPositionAndWidth(sliderTrainOscillationMultiplier, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH - TEXT_PADDING - GraphicsContext.getTextWidth("100%"));
+		IDrawing.setPositionAndWidth(buttonDefaultRail3D, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonExperimental, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonUseMTRFont, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonDisableShadowsForShaders, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * (i++), BUTTON_WIDTH);
+		IDrawing.setPositionAndWidth(buttonSupportPatreon, width - SQUARE_SIZE - BUTTON_WIDTH, startY + BUTTON_HEIGHT * i, BUTTON_WIDTH);
+		setButtonText(buttonShowAnnouncementMessages, client.getChatAnnouncements());
+		setButtonText(buttonUseTTSAnnouncements, client.getTextToSpeechAnnouncements());
+		setButtonText(buttonHideTranslucentParts, client.getHideTranslucentParts());
+		setButtonText(buttonDefaultRail3D, client.getDefaultRail3D());
+		setButtonText(buttonUseMTRFont, client.getUseMTRFont());
+		setButtonText(buttonDisableShadowsForShaders, client.getDisableShadowsForShaders());
+		buttonLanguageOptions.setMessage(client.getLanguageDisplay().translationKey.getText());
+		sliderDynamicTextureResolution.setHeight(BUTTON_HEIGHT);
+		sliderDynamicTextureResolution.setValue(client.getDynamicTextureResolution());
+		sliderTrainOscillationMultiplier.setHeight(BUTTON_HEIGHT);
+		sliderTrainOscillationMultiplier.setValue((int) (client.getVehicleOscillationMultiplier() * 10));
+		buttonDefaultRail3D.active = OptimizedRenderer.hasOptimizedRendering();
+		buttonSupportPatreon.setMessage(TranslationProvider.GUI_MTR_SUPPORT.getText());
+
+		options.add(new Option(buttonShowAnnouncementMessages, buttonShowAnnouncementMessages::setY));
+		options.add(new Option(buttonUseTTSAnnouncements, buttonUseTTSAnnouncements::setY));
+		options.add(new Option(buttonHideTranslucentParts, buttonHideTranslucentParts::setY));
+		options.add(new Option(buttonLanguageOptions, buttonLanguageOptions::setY));
+		options.add(new Option(sliderDynamicTextureResolution, sliderDynamicTextureResolution::setY));
+		options.add(new Option(sliderTrainOscillationMultiplier, sliderTrainOscillationMultiplier::setY));
+		options.add(new Option(buttonDefaultRail3D, buttonDefaultRail3D::setY));
+		options.add(new Option(buttonExperimental, buttonExperimental::setY));
+		options.add(new Option(buttonUseMTRFont, buttonUseMTRFont::setY));
+		options.add(new Option(buttonDisableShadowsForShaders, buttonDisableShadowsForShaders::setY));
+		options.add(new Option(buttonSupportPatreon, buttonSupportPatreon::setY));
+		for (final Option option : options) {
+			addRenderableWidget(option.widget);
+		}
+		contentHeight = options.size() * BUTTON_HEIGHT + BUTTON_HEIGHT * 2 + getPatreonHeight();
+		setScrollOffset(scrollOffset);
+	}
+
+	@Override
+	public void render(GraphicsContext graphicsHolder, int mouseX, int mouseY, float delta) {
+		try {
+			renderBackground(graphicsHolder);
+
+			drawHeader(graphicsHolder);
+
+			final int yStart1 = CONTENT_TOP - BUTTON_HEIGHT + TEXT_PADDING / 2 - scrollOffset;
+			int i = 1;
+			if (distantHorizons != null) {
+				drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_DISTANT_HORIZONS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			}
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_SHOW_ANNOUNCEMENT_MESSAGES.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_USE_TTS_ANNOUNCEMENTS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_HIDE_TRANSLUCENT_PARTS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_LANGUAGE_OPTIONS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_DYNAMIC_TEXTURE_RESOLUTION.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_VEHICLE_OSCILLATION_MULTIPLIER.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_DEFAULT_RAIL_3D.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, Component.translatable("options.mtr.experimental"), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_USE_MTR_FONT.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_DISABLE_SHADOWS_FOR_SHADERS.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, ARGB_WHITE, false, GraphicsContext.getDefaultLight());
+			drawVisibleText(graphicsHolder, TranslationProvider.OPTIONS_MTR_SUPPORT_PATREON.getMutableText(), SQUARE_SIZE, BUTTON_HEIGHT * (i++) + yStart1, 0xFFFFFF66, false, GraphicsContext.getDefaultLight());
+
+			final int yStart2 = BUTTON_HEIGHT * (i + 1) + yStart1;
+			String tierTitle = "";
+			int y = 0;
+			int x = 0;
+			int maxWidth = 0;
+			for (final Patreon patreon : Patreon.PATREON_LIST) {
+				if (!patreon.tierTitle.equals(tierTitle)) {
+					x += maxWidth + TEXT_PADDING;
+					y = 0;
+					final MutableComponent text = Component.literal(patreon.tierTitle);
+					maxWidth = GraphicsContext.getTextWidth(text);
+					drawVisibleText(graphicsHolder, text, SQUARE_SIZE - TEXT_PADDING + x, yStart2, patreon.tierColor, false, GraphicsContext.getDefaultLight());
+				}
+
+				tierTitle = patreon.tierTitle;
+				final MutableComponent text = patreon.tierAmount < 1000 ? TranslationProvider.OPTIONS_MTR_ANONYMOUS.getMutableText() : Component.literal(patreon.name);
+				maxWidth = Math.max(maxWidth, GraphicsContext.getTextWidth(text));
+				drawVisibleText(graphicsHolder, text, SQUARE_SIZE - TEXT_PADDING + x, yStart2 + y + TEXT_HEIGHT + TEXT_PADDING, ARGB_LIGHT_GRAY, false, GraphicsContext.getDefaultLight());
+				y += TEXT_HEIGHT + 2;
+			}
+
+			super.render(graphicsHolder, mouseX, mouseY, delta);
+			drawScrollbar(graphicsHolder);
+		} catch (Exception e) {
+			Init.LOGGER.error("", e);
+		}
+	}
+
+	@Override
+	public void onClose() {
+		super.onClose();
+		saveSliderValues();
+		DynamicTextureCache.instance.refresh();
+		Config.save();
+	}
+
+	private record Option(AbstractWidget widget, IntConsumer setY) { }
+
+	private int getPatreonHeight() {
+		int maximum = 0;
+		int rows = 0;
+		String tier = "";
+		for (final Patreon patreon : Patreon.PATREON_LIST) {
+			if (!patreon.tierTitle.equals(tier)) rows = 0;
+			tier = patreon.tierTitle;
+			maximum = Math.max(maximum, ++rows);
+		}
+		return (maximum + 1) * (TEXT_HEIGHT + 2);
+	}
+
+	private int maxScroll() {
+		return Math.max(0, contentHeight - Math.max(BUTTON_HEIGHT, height - CONTENT_TOP - TEXT_PADDING));
+	}
+
+	private void setScrollOffset(int offset) {
+		scrollOffset = Math.max(0, Math.min(maxScroll(), offset));
+		for (int index = 0; index < options.size(); index++) {
+			final Option option = options.get(index);
+			final int y = CONTENT_TOP + index * BUTTON_HEIGHT - scrollOffset;
+			option.setY.accept(y);
+			option.widget.visible = y >= CONTENT_TOP && y + BUTTON_HEIGHT <= height - TEXT_PADDING;
+		}
+	}
+
+	private void drawVisibleText(GraphicsContext graphicsHolder, MutableComponent text, int x, int y, int color, boolean shadow, int light) {
+		if (y >= CONTENT_TOP && y + TEXT_HEIGHT <= height - TEXT_PADDING) {
+			graphicsHolder.drawText(text, x, y, color, shadow, light);
+		}
+	}
+
+	private int scrollbarHeight() {
+		final int viewport = Math.max(1, height - CONTENT_TOP - TEXT_PADDING);
+		return Math.min(viewport, Math.max(20, viewport * viewport / Math.max(1, contentHeight)));
+	}
+
+	private void drawScrollbar(GraphicsContext graphicsHolder) {
+		if (maxScroll() == 0) return;
+		final int bottom = height - TEXT_PADDING;
+		final int thumbHeight = scrollbarHeight();
+		final int top = CONTENT_TOP + (bottom - CONTENT_TOP - thumbHeight) * scrollOffset / maxScroll();
+		final GuiBatch drawing = new GuiBatch(graphicsHolder);
+		drawing.beginDrawingRectangle();
+		drawing.drawRectangle(width - SCROLLBAR_WIDTH - 2, CONTENT_TOP, width - 2, bottom, ARGB_BLACK_TRANSLUCENT);
+		drawing.drawRectangle(width - SCROLLBAR_WIDTH - 2, top, width - 2, top + thumbHeight, ARGB_LIGHT_GRAY);
+		drawing.finishDrawingRectangle();
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+		setScrollOffset(scrollOffset - (int) Math.round(amount * BUTTON_HEIGHT * 2));
+		return true;
+	}
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (button == 0 && maxScroll() > 0 && mouseX >= width - SCROLLBAR_WIDTH - 4 && mouseY >= CONTENT_TOP && mouseY < height - TEXT_PADDING) {
+			draggingScrollbar = true;
+			scrollToMouse(mouseY);
+			return true;
+		}
+		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		if (draggingScrollbar && button == 0) {
+			scrollToMouse(mouseY);
+			return true;
+		}
+		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+	}
+
+	@Override
+	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+		draggingScrollbar = false;
+		return super.mouseReleased(mouseX, mouseY, button);
+	}
+
+	private void scrollToMouse(double mouseY) {
+		final int travel = height - TEXT_PADDING - CONTENT_TOP - scrollbarHeight();
+		setScrollOffset((int) Math.round((mouseY - CONTENT_TOP - scrollbarHeight() / 2.0) * maxScroll() / Math.max(1, travel)));
+	}
+
+	private void saveSliderValues() {
+		client.setDynamicTextureResolution(sliderDynamicTextureResolution.getIntValue());
+		client.setVehicleOscillationMultiplier(sliderTrainOscillationMultiplier.getIntValue() / 10.0);
+	}
+
+	private void drawHeader(GraphicsContext graphicsHolder) {
+		MutableComponent titleText = TranslationProvider.GUI_MTR_BRAND.getMutableText();
+
+		// Logo
+		graphicsHolder.push();
+		graphicsHolder.translate((width - (GraphicsContext.getTextWidth(titleText) * 1.5f) - HEADER_LOGO_SIZE - TEXT_PADDING) / 2, 0, 0);
+		GuiBatch guiDrawing = new GuiBatch(graphicsHolder);
+		guiDrawing.beginDrawingTexture(HEADER_LOGO);
+		guiDrawing.drawTexture(0, 0, HEADER_LOGO_SIZE, HEADER_LOGO_SIZE, 0, 0, 1, 1);
+		guiDrawing.finishDrawingTexture();
+
+		graphicsHolder.translate(HEADER_LOGO_SIZE, 0, 0);
+		graphicsHolder.translate(TEXT_PADDING, 0, 0);
+
+		// Brand Name
+		graphicsHolder.push();
+		graphicsHolder.scale(1.5f, 1.5f, 1.5f);
+		graphicsHolder.drawText(titleText, 0, TEXT_PADDING, ARGB_WHITE, true, GraphicsContext.getDefaultLight());
+		graphicsHolder.pop();
+
+		// Version
+		graphicsHolder.drawText(Keys.MOD_VERSION, 0, (TEXT_PADDING * 4), ARGB_WHITE, true, GraphicsContext.getDefaultLight());
+		graphicsHolder.pop();
+	}
+
+	private static void setButtonText(Button button, boolean state) {
+		button.setMessage((state ? TranslationProvider.OPTIONS_MTR_ON : TranslationProvider.OPTIONS_MTR_OFF).getText());
+	}
+}

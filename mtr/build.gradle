@@ -1,16 +1,37 @@
 plugins {
 	id "java"
 	id "com.gradleup.shadow" version "9.6.1" apply false
+	id "architectury-plugin" version "3.4-SNAPSHOT"
+	id "dev.architectury.loom" version "1.10-SNAPSHOT" apply false
 }
 
 group "org.mtr.mod"
 version rootProject.properties.version
 
+if (minecraftVersion != "1.20.1") {
+	throw new GradleException("Vastsea MTR supports Minecraft 1.20.1")
+}
+
+architectury { minecraft = minecraftVersion }
+
 subprojects {
 	apply plugin: "java"
-	apply plugin: "com.gradleup.shadow"
+	apply plugin: "architectury-plugin"
+	apply plugin: "dev.architectury.loom"
+
+	java {
+		toolchain.languageVersion.set(JavaLanguageVersion.of(17))
+		withSourcesJar()
+		withJavadocJar()
+	}
+
+	dependencies {
+		minecraft "com.mojang:minecraft:${minecraftVersion}"
+		mappings loom.officialMojangMappings()
+	}
 	// UniversalCraft publishes compatible patch-version groups under these coordinates.
-	ext.universalCraftMinecraftVersion = ["1.16.5": "1.16.2", "1.18.2": "1.18.1"].get(minecraftVersion, minecraftVersion)
+	ext.architecturyApiVersion = "9.2.14"
+	ext.universalCraftMinecraftVersion = minecraftVersion
 
 	configurations {
 		shadowImplementation
@@ -20,8 +41,6 @@ subprojects {
 	dependencies {
 		shadowImplementation "org.mtr:Shadow-Libraries-net:0.0.1"
 		shadowImplementation "org.mtr:Shadow-Libraries-util:0.0.1"
-		shadowImplementation "org.mtr:Minecraft-Mappings-common:0.0.1"
-		shadowImplementation "org.mtr:Transport-Simulation-Core:0.0.1"
 		shadowImplementation "com.logisticscraft:occlusionculling:+"
 		shadowImplementation "gg.essential:elementa:714"
 		// Production uses the Kotlin runtime already relocated in Shadow-Libraries-net.
@@ -31,6 +50,10 @@ subprojects {
 
 	repositories {
 		flatDir { dirs "../libs" }
+		maven {
+			url = "https://maven.architectury.dev/"
+			content { includeGroup "dev.architectury" }
+		}
 		mavenCentral {
 			content {
 				includeGroup "org.jetbrains.kotlin"
@@ -46,60 +69,73 @@ subprojects {
 		maven { url = "https://maven4.bai.lol/" }
 	}
 
-    // The bundled 4.0 core supplies the ABI used by MTR. Compile only the replaced
-    // classes plus the new timetable package from the simulation core sources.
-    final timetableCore = rootProject.file("../transport-simulation-core/src/main")
-    final timetableSources = layout.buildDirectory.dir("generated/timetableCore")
-    final replacedCoreClasses = [
-            "org/mtr/core/Main",
-            "org/mtr/core/data/Client",
-            "org/mtr/core/data/Data",
-            "org/mtr/core/data/Siding",
-            "org/mtr/core/data/Vehicle",
-            "org/mtr/core/data/VehicleExtraData",
-            "org/mtr/core/operation/ArrivalsRequest",
-            "org/mtr/core/simulation/Simulator"
-    ]
-    ext.replacedCoreClassFiles = replacedCoreClasses.collectMany { name ->
-        [name + ".class", name + '$*.class']
-    }
-    final prepareTimetableCore = tasks.register("prepareTimetableCore", Sync) {
-        from(new File(timetableCore, "java")) {
-            include "org/mtr/core/timetable/**"
-            include replacedCoreClasses.collect { it + ".java" }
-            filter { String line -> line.replace("it.unimi.", "org.mtr.libraries.it.unimi.")
-                    .replace("com.google.gson.", "org.mtr.libraries.com.google.gson.")
-                    .replace("import org.apache.commons.io.", "import org.mtr.libraries.org.apache.commons.io.")
-                    .replace("org.mtr.libraries.org.mtr.libraries.", "org.mtr.libraries.")
-                    .replace("Math.clamp(", "org.mtr.core.tool.Utilities.clamp(") }
-        }
-        into timetableSources
-    }
-    sourceSets.main.java.srcDir(prepareTimetableCore)
-    sourceSets.main.resources.srcDir(new File(timetableCore, "resources"))
-
-	shadowJar {
-		configurations = [project.configurations.shadowImplementation]
-		includeEmptyDirs = false
-		minimize {
-			exclude(dependency("org.mtr:Shadow-Libraries-net:.*"))
-			exclude(dependency("gg.essential:.*:.*"))
-			exclude(dependency("org.mtr:Minecraft-Mappings-common:.*"))
-			exclude(dependency("org.mtr:Minecraft-Mappings-fabric-${minecraftVersion}:.*"))
-			exclude(dependency("org.mtr:Minecraft-Mappings-forge-${minecraftVersion}:.*"))
-		}
-		relocate "com.logisticscraft", "org.mtr.libraries.com.logisticscraft"
-		relocate "de.javagl", "org.mtr.libraries.de.javagl"
-		relocate "gg.essential", "org.mtr.libraries.gg.essential"
-		relocate "kotlin", "org.mtr.libraries.kotlin"
-	}
 
 	tasks.withType(AbstractArchiveTask).configureEach {
 		preserveFileTimestamps = false
 		reproducibleFileOrder = true
 	}
+	tasks.withType(Javadoc).configureEach {
+		javadoc.options.addStringOption("Xdoclint:none", "-quiet")
+	}
+}
 
-	tasks.withType(Javadoc).tap {
-		configureEach { javadoc.options.addStringOption("Xdoclint:none", "-quiet") }
+configure([project(":fabric"), project(":forge")]) {
+	evaluationDependsOn(":common")
+	final coreArtifact = project(":common").tasks.named("patchedCoreJar")
+	dependencies {
+		shadowImplementation files(coreArtifact)
+	}
+	apply plugin: "com.gradleup.shadow"
+	configurations {
+		common
+		shadowCommon
+		compileClasspath.extendsFrom common
+		runtimeClasspath.extendsFrom common
+	}
+	shadowJar {
+		configurations = [project.configurations.shadowCommon, project.configurations.shadowImplementation]
+		archiveClassifier.set("dev-shadow")
+		exclude "architectury.common.json"
+		includeEmptyDirs = false
+		relocate "com.logisticscraft", "org.mtr.libraries.com.logisticscraft"
+		relocate "de.javagl", "org.mtr.libraries.de.javagl"
+		relocate "gg.essential", "org.mtr.libraries.gg.essential"
+		relocate "kotlin", "org.mtr.libraries.kotlin"
+	}
+	remapJar {
+		dependsOn shadowJar
+		inputFile.set shadowJar.archiveFile
+	}
+	// The release must contain every native supported by common.
+	if (providers.gradleProperty("meshOptimizerRequireAllPlatforms").map { it.toBoolean() }.getOrElse(false)) {
+		tasks.named("build") {
+			doLast {
+				final archive = tasks.named("remapJar").get().archiveFile.get().asFile
+				final platforms = [
+					"macos-x86_64": "libvastsea_meshoptimizer.dylib",
+					"macos-arm64": "libvastsea_meshoptimizer.dylib",
+					"linux-x86_64": "libvastsea_meshoptimizer.so",
+					"linux-arm64": "libvastsea_meshoptimizer.so",
+					"windows-x86_64": "vastsea_meshoptimizer.dll",
+					"windows-arm64": "vastsea_meshoptimizer.dll"
+				]
+				new java.util.zip.ZipFile(archive).withCloseable { jar ->
+					platforms.each { platform, library ->
+						[library, "meshoptimizer-LICENSE.md"].each { filename ->
+							final entry = jar.getEntry("natives/meshoptimizer/${platform}/${filename}")
+							if (entry == null || entry.size <= 0) {
+								throw new GradleException("Missing meshoptimizer resource ${platform}/${filename} in ${archive.name}")
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	sourcesJar {
+		final commonSources = project(":common").tasks.named("sourcesJar")
+		dependsOn commonSources
+		from commonSources.map { zipTree(it.archiveFile.get().asFile) }
 	}
 }

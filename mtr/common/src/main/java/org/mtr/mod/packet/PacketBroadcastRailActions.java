@@ -1,0 +1,44 @@
+package org.mtr.mod.packet;
+
+import net.minecraft.network.FriendlyByteBuf;
+
+import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.mtr.mod.client.MinecraftClientData;
+import org.mtr.mod.data.RailAction;
+import org.mtr.mod.screen.DashboardListItem;
+
+public final class PacketBroadcastRailActions extends PacketHandler {
+
+	private final ObjectArrayList<RailAction> railActions;
+	private final ObjectArrayList<DashboardListItem> dashboardListItems;
+
+	public PacketBroadcastRailActions(FriendlyByteBuf packetBufferReceiver) {
+		railActions = new ObjectArrayList<>();
+		dashboardListItems = new ObjectArrayList<>();
+		final int actionCount = packetBufferReceiver.readInt();
+		for (int i = 0; i < actionCount; i++) {
+			dashboardListItems.add(new DashboardListItem(packetBufferReceiver.readLong(), packetBufferReceiver.readUtf(PacketHandler.MAX_STRING_LENGTH), packetBufferReceiver.readInt()));
+		}
+	}
+
+	public PacketBroadcastRailActions(ObjectArrayList<RailAction> railActions) {
+		this.railActions = railActions;
+		dashboardListItems = new ObjectArrayList<>();
+	}
+
+	@Override
+	public void write(FriendlyByteBuf packetBufferSender) {
+		packetBufferSender.writeInt(railActions.size());
+		for (final RailAction railAction : railActions) {
+			packetBufferSender.writeLong(railAction.id);
+			packetBufferSender.writeUtf(railAction.getDescription(), PacketHandler.MAX_STRING_LENGTH);
+			packetBufferSender.writeInt(railAction.getColor());
+		}
+	}
+
+	@Override
+	public void runClient() {
+		MinecraftClientData.getInstance().railActions.clear();
+		MinecraftClientData.getInstance().railActions.addAll(dashboardListItems);
+	}
+}

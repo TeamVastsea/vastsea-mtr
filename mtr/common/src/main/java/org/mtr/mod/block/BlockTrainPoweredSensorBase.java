@@ -1,0 +1,61 @@
+package org.mtr.mod.block;
+
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.SlabType;
+
+import java.util.List;
+
+public abstract class BlockTrainPoweredSensorBase extends BlockTrainSensorBase {
+
+	public static final IntegerProperty POWERED = IntegerProperty.create("powered", 0, 2);
+	private static final int UPDATE_TICKS = 10;
+
+	public BlockTrainPoweredSensorBase() {
+		super();
+	}
+
+	@Override
+	public void tick(BlockState state, ServerLevel world, BlockPos pos, RandomSource random) {
+		final int oldPowered = IBlock.getStatePropertySafe(state, POWERED);
+		if (oldPowered > 0) {
+			world.setBlock(pos, state.setValue(POWERED, oldPowered - 1), 3);
+			if (!world.getBlockTicks().hasScheduledTick(pos, this)) {
+				world.scheduleTick( pos, this, UPDATE_TICKS);
+			}
+		}
+	}
+
+	@Override
+	public boolean isSignalSource(BlockState blockState) {
+		return true;
+	}
+
+	@Override
+	public int getSignal(BlockState state, BlockGetter world, BlockPos pos, Direction direction) {
+		return IBlock.getStatePropertySafe(state, POWERED) > 0 ? 15 : 0;
+	}
+
+	@Override
+	public void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(POWERED);
+	}
+
+	public void power(Level world, BlockState state, BlockPos pos) {
+		final int oldPowered = IBlock.getStatePropertySafe(state, POWERED);
+		if (oldPowered < 2) {
+			world.setBlock(pos, state.setValue(POWERED, 2), 3);
+			if (oldPowered == 0 && !world.getBlockTicks().hasScheduledTick(pos, this)) {
+				world.scheduleTick( pos, this, UPDATE_TICKS);
+			}
+		}
+	}
+}

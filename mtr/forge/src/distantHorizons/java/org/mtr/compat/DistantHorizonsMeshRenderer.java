@@ -4,7 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
-import org.mtr.mapping.holder.Vector3d;
+import net.minecraft.world.phys.Vec3;
 import org.mtr.mod.Init;
 import org.mtr.mod.render.LodMesh;
 import org.mtr.mod.render.PositionAndRotation;
@@ -70,7 +70,7 @@ final class DistantHorizonsMeshRenderer {
 	private int program, instanceBuffer, matrixUniform, colorUniform, emissiveUniform, interiorUniform, translucentUniform;
 	private boolean failed;
 
-	boolean render(float[] matrix, Vector3d camera, List<Instance> instances) {
+	boolean render(float[] matrix, Vec3 camera, List<Instance> instances) {
 		if (instances.isEmpty()) return true;
 		if (failed) return false;
 		final int previousActiveTexture = GL33.glGetInteger(GL33.GL_ACTIVE_TEXTURE);
@@ -121,10 +121,10 @@ final class DistantHorizonsMeshRenderer {
 		}
 	}
 
-	private void drawBatch(Key key, List<Instance> instances, Vector3d camera) {
+	private void drawBatch(Key key, List<Instance> instances, Vec3 camera) {
 		final LodMesh.Source source = key.batch.source();
 		final int color = source.color();
-		RenderSystem.bindTexture(Minecraft.getInstance().getTextureManager().getTexture(source.texture().data).getId());
+		RenderSystem.bindTexture(Minecraft.getInstance().getTextureManager().getTexture(source.texture()).getId());
 		GL33.glUniform4f(colorUniform, ((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F, (color >>> 24) / 255F);
 		GL33.glUniform1i(emissiveUniform, source.emissive() ? 1 : 0);
 		GL33.glUniform1i(interiorUniform, source.interior() ? 1 : 0);
@@ -132,7 +132,7 @@ final class DistantHorizonsMeshRenderer {
 		try {
 			for (final Instance instance : instances) {
 				final PositionAndRotation pose = instance.pose;
-				data.put((float) (pose.position.x - camera.getXMapped())).put((float) (pose.position.y - camera.getYMapped())).put((float) (pose.position.z - camera.getZMapped()));
+				data.put((float) (pose.position.x - camera.x)).put((float) (pose.position.y - camera.y)).put((float) (pose.position.z - camera.z));
 				data.put((float) Math.cos(pose.pitch)).put((float) Math.sin(pose.pitch)).put((float) Math.cos(pose.yaw)).put((float) Math.sin(pose.yaw));
 				data.put(instance.blockLight).put(instance.skyLight);
 			}
@@ -148,8 +148,8 @@ final class DistantHorizonsMeshRenderer {
 		}
 	}
 
-	private static double distanceSquared(Instance instance, Vector3d camera) {
-		final double x = instance.pose.position.x - camera.getXMapped(), y = instance.pose.position.y - camera.getYMapped(), z = instance.pose.position.z - camera.getZMapped();
+	private static double distanceSquared(Instance instance, Vec3 camera) {
+		final double x = instance.pose.position.x - camera.x, y = instance.pose.position.y - camera.y, z = instance.pose.position.z - camera.z;
 		return x*x + y*y + z*z;
 	}
 

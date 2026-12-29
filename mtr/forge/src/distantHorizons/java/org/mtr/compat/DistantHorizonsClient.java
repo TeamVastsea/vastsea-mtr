@@ -1,5 +1,8 @@
 package org.mtr.compat;
 
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.config.EDhApiMaxHorizontalResolution;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingEngine;
@@ -32,14 +35,9 @@ import org.mtr.core.data.Rail;
 import org.mtr.core.data.TransportMode;
 import org.mtr.core.data.VehicleCar;
 import org.mtr.core.tool.Vector;
-import org.mtr.mapping.holder.BlockPos;
-import org.mtr.mapping.holder.Box;
-import org.mtr.mapping.holder.ClientWorld;
-import org.mtr.mapping.holder.LightType;
-import org.mtr.mapping.holder.MinecraftClient;
-import org.mtr.mapping.holder.Vector3d;
-import org.mtr.mapping.mapper.MinecraftClientHelper;
-import org.mtr.mapping.mapper.GraphicsHolder;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.mtr.mod.render.engine.GraphicsContext;
 import org.mtr.mod.Init;
 import org.mtr.mod.client.CustomResourceLoader;
 import org.mtr.mod.client.MinecraftClientData;
@@ -112,7 +110,7 @@ public final class DistantHorizonsClient {
 		private IDhApiCustomRenderRegister register;
 		private double trainNearDistance;
 		private int trainFarDistance;
-		private Vector3d trainCameraPosition;
+		private Vec3 trainCameraPosition;
 		private boolean glFailed;
 		private boolean lodPassOccurred;
 		private boolean lodPassAfterVehicles;
@@ -191,8 +189,8 @@ public final class DistantHorizonsClient {
 			// pose stack, unlike Forge 1.20.1's AFTER_LEVEL projection pose stack.
 			minecraft.gameRenderer.lightTexture().turnOnLightLayer();
 			try {
-				GraphicsHolder.createInstanceSafe(event.getPoseStack(), vehicleBuffers, graphicsHolder ->
-						MainRenderer.renderDeferredVehicles(graphicsHolder, new Vector3d(camera), vehicleMillisElapsed));
+				GraphicsContext.createInstanceSafe(event.getPoseStack(), vehicleBuffers, graphicsHolder ->
+						MainRenderer.renderDeferredVehicles(graphicsHolder, camera, vehicleMillisElapsed));
 				vehicleBuffers.endBatch();
 			} finally {
 				minecraft.gameRenderer.lightTexture().turnOffLightLayer();
@@ -200,7 +198,7 @@ public final class DistantHorizonsClient {
 		}
 
 		@Override
-		public void beginVehicleFrame(Vector3d cameraPosition) {
+		public void beginVehicleFrame(Vec3 cameraPosition) {
 			vehicleFrameStarted = true;
 			previouslyManagedCars.clear();
 			previouslyManagedCars.addAll(carPoses.keySet());
@@ -220,14 +218,14 @@ public final class DistantHorizonsClient {
 		public VehicleRenderMode updateTrainCar(long vehicleId, int carIndex, int totalCars, VehicleCar car, PositionAndRotation pose) {
 			final CarId id = new CarId(vehicleId, carIndex);
 			final boolean wasManaged = previouslyManagedCars.contains(id) || cars.containsKey(id);
-			final double blocks = Math.hypot(pose.position.x - trainCameraPosition.getXMapped(), pose.position.z - trainCameraPosition.getZMapped());
+			final double blocks = Math.hypot(pose.position.x - trainCameraPosition.x, pose.position.z - trainCameraPosition.z);
 			if (trainFarDistance <= trainNearDistance || car.getLength() <= 0 || car.getWidth() <= 0 || blocks > trainFarDistance ||
 					(!wasManaged && blocks < trainNearDistance - LOD_PRELOAD_DISTANCE)) {
 				return selectDetailed(id, wasManaged);
 			}
 
-			final ClientWorld world = MinecraftClient.getInstance().getWorldMapped();
-			final boolean loadedChunk = world != null && world.getChunkManager().isChunkLoaded(
+			final ClientLevel world = Minecraft.getInstance().level;
+			final boolean loadedChunk = world != null && world.getChunkSource().hasChunk(
 					Math.floorDiv((int) Math.floor(pose.position.x), 16), Math.floorDiv((int) Math.floor(pose.position.z), 16));
 			final double detailedDistance = trainNearDistance + (wasManaged ? DETAIL_ENTER_MARGIN : DETAIL_EXIT_MARGIN);
 			final boolean preferDetail = blocks <= trainNearDistance || loadedChunk && blocks <= detailedDistance;
@@ -328,10 +326,10 @@ public final class DistantHorizonsClient {
 			register = null;
 		}
 
-		private Vector3d update(DhApiRenderParam event) {
-			final MinecraftClient minecraft = MinecraftClient.getInstance();
-			final ClientWorld world = minecraft.getWorldMapped();
-			if (world == null || event.clientLevelWrapper == null || event.clientLevelWrapper.getWrappedMcObject() != world.data) {
+		private Vec3 update(DhApiRenderParam event) {
+			final Minecraft minecraft = Minecraft.getInstance();
+			final ClientLevel world = minecraft.level;
+			if (world == null || event.clientLevelWrapper == null || event.clientLevelWrapper.getWrappedMcObject() != world) {
 				return null;
 			}
 
@@ -346,7 +344,7 @@ public final class DistantHorizonsClient {
 			}
 			register = currentRegister;
 
-			final Vector3d camera = minecraft.getGameRendererMapped().getCamera().getPos();
+			final Vec3 camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 			final int skyLight = event.clientLevelWrapper.hasSkyLight() ? 15 : 0;
 			final IDhApiGraphicsConfig graphics = DhApi.Delayed.configs.graphics();
 			final LodDistance distance = new LodDistance(nearDistance, farDistance, graphics.maxHorizontalResolution().getValue(),
@@ -360,7 +358,7 @@ public final class DistantHorizonsClient {
 			if (!isRenderingEnabled() || glFailed || !DhApi.Delayed.renderProxy.isNativeRenderer() || DhApi.Delayed.renderProxy.getRenderingEngine() != EDhApiRenderingEngine.OPEN_GL) {
 				return;
 			}
-			final Vector3d camera = update(event);
+			final Vec3 camera = update(event);
 			if (camera == null) {
 				return;
 			}
@@ -396,7 +394,7 @@ public final class DistantHorizonsClient {
 			}
 		}
 
-		private void updateRails(ClientWorld world, Vector3d camera, LodDistance distance, int skyLight) {
+		private void updateRails(ClientLevel world, Vec3 camera, LodDistance distance, int skyLight) {
 			final int nearDistance = distance.near;
 			final int farDistance = distance.far;
 			final Map<String, Rail> currentRails = MinecraftClientData.getInstance().railIdMap;
@@ -413,8 +411,8 @@ public final class DistantHorizonsClient {
 					return;
 				}
 
-				final double cameraX = camera.getXMapped();
-				final double cameraZ = camera.getZMapped();
+				final double cameraX = camera.x;
+				final double cameraZ = camera.z;
 				final double dx = Math.max(0, Math.max(rail.railMath.minX - cameraX, cameraX - rail.railMath.maxX));
 				final double dz = Math.max(0, Math.max(rail.railMath.minZ - cameraZ, cameraZ - rail.railMath.maxZ));
 				final double maxX = Math.max(Math.abs(cameraX - rail.railMath.minX), Math.abs(cameraX - rail.railMath.maxX));
@@ -469,7 +467,7 @@ public final class DistantHorizonsClient {
 			}
 		}
 
-		private void updateCars(ClientWorld world, Vector3d camera, LodDistance distance, int skyLight) {
+		private void updateCars(ClientLevel world, Vec3 camera, LodDistance distance, int skyLight) {
 			cars.entrySet().removeIf(entry -> {
 				final CarPose carPose = carPoses.get(entry.getKey());
 				if (carPose != null && inRange(carPose.pose.position, camera, 0, distance.far)) {
@@ -502,13 +500,13 @@ public final class DistantHorizonsClient {
 				removeGroup(previous == null ? null : previous.group);
 				final List<DistantHorizonsLodBox> boxes = new ArrayList<>();
 				for (final LodModel.Part lodPart : model.getParts(level)) {
-					final Box box = lodPart.bounds();
+					final AABB box = lodPart.bounds();
 					// Limit the width of the generic renderer's enclosing boxes on diagonal track.
-					final double length = box.getMaxZMapped() - box.getMinZMapped();
+					final double length = box.maxZ - box.minZ;
 					final int slices = !nativeRendering ? Math.max(1, (int) Math.ceil(length / (4 + level * 2))) : 1;
 					for (int i = 0; i < slices; i++) {
-						final Box part = slices == 1 ? box : new Box(box.getMinXMapped(), box.getMinYMapped(), box.getMinZMapped() + length * i / slices,
-								box.getMaxXMapped(), box.getMaxYMapped(), box.getMinZMapped() + length * (i + 1) / slices);
+						final AABB part = slices == 1 ? box : new AABB(box.minX, box.minY, box.minZ + length * i / slices,
+								box.maxX, box.maxY, box.minZ + length * (i + 1) / slices);
 						boxes.add(DistantHorizonsLodBox.fromModel(part, Math.toRadians(shape.yaw), Math.toRadians(shape.pitch), lodPart.colors(), lodPart.averageColor()));
 					}
 				}
@@ -518,16 +516,16 @@ public final class DistantHorizonsClient {
 			}
 		}
 
-		private static void updateGroupLight(ClientWorld world, IDhApiRenderableBoxGroup group, Vector position, int fallbackSkyLight) {
+		private static void updateGroupLight(ClientLevel world, IDhApiRenderableBoxGroup group, Vector position, int fallbackSkyLight) {
 			final int x = (int) Math.floor(position.x);
 			final int y = (int) Math.floor(position.y);
 			final int z = (int) Math.floor(position.z);
 			final int skyLight;
 			final int blockLight;
-			if (world.getChunkManager().isChunkLoaded(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) {
+			if (world.getChunkSource().hasChunk(Math.floorDiv(x, 16), Math.floorDiv(z, 16))) {
 				final BlockPos lightPosition = Init.newBlockPos(x, y + 1, z);
-				skyLight = world.getLightLevel(LightType.getSkyMapped(), lightPosition);
-				blockLight = world.getLightLevel(LightType.getBlockMapped(), lightPosition);
+				skyLight = world.getBrightness(LightLayer.SKY, lightPosition);
+				blockLight = world.getBrightness(LightLayer.BLOCK, lightPosition);
 			} else {
 				// Unloaded chunks have no live light data. The sky value still uses the real day/night lightmap.
 				skyLight = fallbackSkyLight;
@@ -560,11 +558,11 @@ public final class DistantHorizonsClient {
 		}
 
 		private static int getVanillaDistance() {
-			return MinecraftClientHelper.getRenderDistance() * 16;
+			return net.minecraft.client.Minecraft.getInstance().options.renderDistance().get() * 16;
 		}
 
-		private static boolean inRange(Vector position, Vector3d camera, double near, double far) {
-			final double distance = square(position.x - camera.getXMapped()) + square(position.z - camera.getZMapped());
+		private static boolean inRange(Vector position, Vec3 camera, double near, double far) {
+			final double distance = square(position.x - camera.x) + square(position.z - camera.z);
 			return distance >= square(Math.max(0, near)) && distance <= square(far);
 		}
 
@@ -578,12 +576,12 @@ public final class DistantHorizonsClient {
 
 		private record LodDistance(int near, int far, EDhApiMaxHorizontalResolution resolution, double quality) {
 
-			int vehicleLevelAt(CarPose car, Vector3d camera, int previousLevel) {
+			int vehicleLevelAt(CarPose car, Vec3 camera, int previousLevel) {
 				final var minecraft = net.minecraft.client.Minecraft.getInstance();
 				final Vector position = car.pose.position;
-				final double horizontalDistance = Math.hypot(position.x - camera.getXMapped(), position.z - camera.getZMapped());
+				final double horizontalDistance = Math.hypot(position.x - camera.x, position.z - camera.z);
 				if (horizontalDistance < near + 32) return 0;
-				final double distance = Math.hypot(horizontalDistance, position.y - camera.getYMapped());
+				final double distance = Math.hypot(horizontalDistance, position.y - camera.y);
 				final double zoom = minecraft.player != null && minecraft.player.isScoping() ? 0.1 : 1;
 				final double fov = Math.toRadians(minecraft.options.fov().get() * zoom);
 				final double pixels = car.size * minecraft.getWindow().getHeight() / (2 * Math.tan(fov / 2) * Math.max(1, distance));
@@ -593,8 +591,8 @@ public final class DistantHorizonsClient {
 				return pixels >= highThreshold ? 0 : pixels >= lowThreshold ? 1 : 2;
 			}
 
-			int levelAt(Vector position, Vector3d camera) {
-				final double blocks = Math.hypot(position.x - camera.getXMapped(), position.z - camera.getZMapped());
+			int levelAt(Vector position, Vec3 camera) {
+				final double blocks = Math.hypot(position.x - camera.x, position.z - camera.z);
 				final double fraction = Math.max(0, (blocks - near) / ((far - near) * quality));
 				final int coarsest = EDhApiMaxHorizontalResolution.CHUNK.detailLevel;
 				final int detail = resolution.detailLevel + (int) (fraction * (coarsest + 1 - resolution.detailLevel));
@@ -643,11 +641,11 @@ public final class DistantHorizonsClient {
 						}
 						final Color color = new Color(resource.getColor());
 						for (final LodModel.Part lodPart : model.getParts(level)) {
-							final Box box = lodPart.bounds();
-							parts.add(new RailProfile((box.getMinXMapped() + box.getMaxXMapped()) / 2 * (style.endsWith("_2") ? 1 : -1),
-									(box.getMinYMapped() + box.getMaxYMapped()) / 2 + resource.getModelYOffset(),
-									Math.max(0.015, (box.getMaxXMapped() - box.getMinXMapped()) / 2),
-									Math.max(0.015, (box.getMaxYMapped() - box.getMinYMapped()) / 2), color, EDhApiBlockMaterial.METAL));
+							final AABB box = lodPart.bounds();
+							parts.add(new RailProfile((box.minX + box.maxX) / 2 * (style.endsWith("_2") ? 1 : -1),
+									(box.minY + box.maxY) / 2 + resource.getModelYOffset(),
+									Math.max(0.015, (box.maxX - box.minX) / 2),
+									Math.max(0.015, (box.maxY - box.minY) / 2), color, EDhApiBlockMaterial.METAL));
 						}
 					}
 					if (useDefault || parts.isEmpty()) {

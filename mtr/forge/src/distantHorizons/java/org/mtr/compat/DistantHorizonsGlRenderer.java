@@ -10,7 +10,7 @@ import com.seibel.distanthorizons.api.objects.render.DhApiRenderableBox;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
-import org.mtr.mapping.holder.Vector3d;
+import net.minecraft.world.phys.Vec3;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -88,7 +88,7 @@ final class DistantHorizonsGlRenderer {
 
 	long meshMemoryBytes() { return meshRenderer.estimatedBytes(); }
 
-	boolean render(DhApiRenderParam params, Vector3d camera, List<IDhApiRenderableBoxGroup> groups, List<DistantHorizonsMeshRenderer.Instance> meshInstances, List<IDhApiRenderableBoxGroup> meshFallbackGroups) {
+	boolean render(DhApiRenderParam params, Vec3 camera, List<IDhApiRenderableBoxGroup> groups, List<DistantHorizonsMeshRenderer.Instance> meshInstances, List<IDhApiRenderableBoxGroup> meshFallbackGroups) {
 		if (groups.isEmpty() && meshInstances.isEmpty()) {
 			return true;
 		}
@@ -141,9 +141,9 @@ final class DistantHorizonsGlRenderer {
 
 			for (final IDhApiRenderableBoxGroup group : groups) {
 				final DhApiVec3d origin = group.getOriginBlockPos();
-				final double x = origin.x - camera.getXMapped();
-				final double y = origin.y - camera.getYMapped();
-				final double z = origin.z - camera.getZMapped();
+				final double x = origin.x - camera.x;
+				final double y = origin.y - camera.y;
+				final double z = origin.z - camera.z;
 				final int light = (group.getSkyLight() & 15) << 4 | (group.getBlockLight() & 15);
 
 				for (final DhApiRenderableBox box : group) {

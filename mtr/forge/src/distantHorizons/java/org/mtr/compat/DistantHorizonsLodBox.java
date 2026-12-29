@@ -4,7 +4,7 @@ import com.seibel.distanthorizons.api.enums.rendering.EDhApiBlockMaterial;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3d;
 import com.seibel.distanthorizons.api.objects.render.DhApiRenderableBox;
 import org.mtr.core.tool.Vector;
-import org.mtr.mapping.holder.Box;
+import net.minecraft.world.phys.AABB;
 
 import java.awt.Color;
 
@@ -27,18 +27,18 @@ final class DistantHorizonsLodBox extends DhApiRenderableBox {
 		this.faceColors = faceColors;
 	}
 
-	static DistantHorizonsLodBox fromModel(Box part, double yaw, double pitch, int[] colors, int averageColor) {
-		final Vector center = new Vector((part.getMinXMapped() + part.getMaxXMapped()) / 2,
-				(part.getMinYMapped() + part.getMaxYMapped()) / 2, (part.getMinZMapped() + part.getMaxZMapped()) / 2)
+	static DistantHorizonsLodBox fromModel(AABB part, double yaw, double pitch, int[] colors, int averageColor) {
+		final Vector center = new Vector((part.minX + part.maxX) / 2,
+				(part.minY + part.maxY) / 2, (part.minZ + part.maxZ) / 2)
 				.rotateX(pitch).rotateY(yaw);
 		final int fallback = averageColor < 0 ? 0x999999 : averageColor;
 		final int[] faceColors = colors.clone();
 		for (int i = 0; i < faceColors.length; i++) {
 			if (faceColors[i] < 0) faceColors[i] = fallback;
 		}
-		return new DistantHorizonsLodBox(center, Math.max(0.015, (part.getMaxXMapped() - part.getMinXMapped()) / 2),
-				Math.max(0.015, (part.getMaxYMapped() - part.getMinYMapped()) / 2),
-				Math.max(0.015, (part.getMaxZMapped() - part.getMinZMapped()) / 2), yaw, pitch, new Color(fallback), EDhApiBlockMaterial.METAL, faceColors);
+		return new DistantHorizonsLodBox(center, Math.max(0.015, (part.maxX - part.minX) / 2),
+				Math.max(0.015, (part.maxY - part.minY) / 2),
+				Math.max(0.015, (part.maxZ - part.minZ) / 2), yaw, pitch, new Color(fallback), EDhApiBlockMaterial.METAL, faceColors);
 	}
 
 	DhApiRenderableBox enclosingBox() {

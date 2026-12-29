@@ -8,11 +8,12 @@ public final class MTRClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		org.mtr.mod.packet.PacketTimetable.serverHost = () -> {
-            final net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
-            return client.getServer() != null || client.getCurrentServerEntry() == null ? "localhost" :
-                    net.minecraft.client.network.ServerAddress.parse(client.getCurrentServerEntry().address).getAddress();
+            final net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+            return client.getSingleplayerServer() != null || client.getCurrentServer() == null ? "localhost" :
+                    net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(client.getCurrentServer().ip).getHost();
         };
-        InitClient.init();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> InitClient.onChunkLoaded());
+		InitClient.init(Runnable::run, Runnable::run);
 		FabricDebugCommands.init();
 	}
 }

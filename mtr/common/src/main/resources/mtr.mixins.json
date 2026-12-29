@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "org.mtr.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"mixins": [
+		"PlayerTeleportationStateAccessor"
+	],
+	"client": [
+		"PlayerRendererOffsetMixin"
+	],
+	"server": [],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
