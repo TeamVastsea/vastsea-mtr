@@ -46,6 +46,7 @@ public final class ArrivalsRequest extends ArrivalsRequestSchema {
 					}
 				})));
 			}
+ org.mtr.core.timetable.DepotTimetables.appendArrivals(simulator, platformId, maxCountPerPlatform, arrivalResponseList);
 		});
 
 		Collections.sort(arrivalResponseList);

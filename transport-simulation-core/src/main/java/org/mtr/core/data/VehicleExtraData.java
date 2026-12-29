@@ -42,6 +42,7 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 	public VehicleExtraData(ReaderBase readerBase) {
 		super(readerBase);
 		updateData(readerBase);
+
 		immutablePath = new ObjectImmutableList<>(path);
 		immutableVehicleCars = new ObjectImmutableList<>(vehicleCars);
 	}
@@ -52,7 +53,7 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 
 		for (int i = pathUpdateIndex; i <= path.size(); i++) {
 			if (i == path.size() && !path.isEmpty()) {
-				newVehicleExtraData.path.add(0, path.getFirst());
+				newVehicleExtraData.path.add(0, path.get(0));
 			} else {
 				final PathData pathData = path.get(i);
 				if (i == pathUpdateIndex || pathData.getStartDistance() <= stoppingPoint) {
@@ -262,7 +263,7 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 		return (int) repeatIndex2;
 	}
 
-	protected long getManualToAutomaticTime() {
+	public long getManualToAutomaticTime() {
 		return manualToAutomaticTime;
 	}
 
@@ -294,11 +295,11 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 		doorTarget = !doorTarget;
 	}
 
-	protected void openDoors() {
+	public void openDoors() {
 		doorTarget = true;
 	}
 
-	protected void closeDoors() {
+	public void closeDoors() {
 		doorTarget = false;
 	}
 
@@ -530,4 +531,30 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 			this.platformIndexInRoute = platformIndexInRoute;
 		}
 	}
+
+ public void timetable$number(String value) { thisRouteNumber = value; }
+ public void timetable$line(String value) { thisRouteName = value; }
+ public void timetable$color(long value) { thisRouteColor = value; }
+ public void timetable$routeId(long value) { thisRouteId = value; }
+ public void timetable$platform(long value) { thisPlatformId = value; }
+ public void timetable$station(String value) { thisStationName = value; }
+ public void timetable$stationId(long value) { thisStationId = value; }
+ public void timetable$nextStation(String value) { nextStationName = value; }
+ public void timetable$nextStationId(long value) { nextStationId = value; }
+ public void timetable$destination(String value) { thisRouteDestination = value; }
+
+ private String timetableTripNumber;
+ public String timetable$tripNumber() { return timetableTripNumber == null ? "" : timetableTripNumber; }
+ public void timetable$tripNumber(String number) { timetableTripNumber = number; }
+
+ @Override
+ public void updateData(ReaderBase reader) {
+    super.updateData(reader);
+    timetableTripNumber = reader.getString("timetableTripNumber", timetable$tripNumber());
+ }
+ @Override
+ public void serializeData(org.mtr.core.serializer.WriterBase writer) {
+ super.serializeData(writer);
+ writer.writeString("timetableTripNumber", timetable$tripNumber());
+ }
 }

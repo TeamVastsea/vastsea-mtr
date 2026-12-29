@@ -7,7 +7,8 @@ public final class MTRClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		InitClient.init();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> InitClient.onChunkLoaded());
+		InitClient.init(Runnable::run, Runnable::run);
 		FabricDebugCommands.init();
 	}
 }

@@ -1,0 +1,37 @@
+package org.mtr.mod.packet;
+
+import net.minecraft.network.FriendlyByteBuf;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+public final class PacketDriveTrain extends PacketHandler {
+
+	private final boolean pressingAccelerate;
+	private final boolean pressingBrake;
+	private final boolean pressingDoors;
+
+	public PacketDriveTrain(FriendlyByteBuf packetBufferReceiver) {
+		pressingAccelerate = packetBufferReceiver.readBoolean();
+		pressingBrake = packetBufferReceiver.readBoolean();
+		pressingDoors = packetBufferReceiver.readBoolean();
+	}
+
+	public PacketDriveTrain(boolean pressingAccelerate, boolean pressingBrake, boolean pressingDoors) {
+		this.pressingAccelerate = pressingAccelerate;
+		this.pressingBrake = pressingBrake;
+		this.pressingDoors = pressingDoors;
+	}
+
+	@Override
+	public void write(FriendlyByteBuf packetBufferSender) {
+		packetBufferSender.writeBoolean(pressingAccelerate);
+		packetBufferSender.writeBoolean(pressingBrake);
+		packetBufferSender.writeBoolean(pressingDoors);
+	}
+
+	@Override
+	public void runServer(MinecraftServer minecraftServer, ServerPlayer serverPlayerEntity) {
+		// TODO
+	}
+}

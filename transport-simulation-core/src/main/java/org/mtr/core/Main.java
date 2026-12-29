@@ -9,6 +9,7 @@ import org.mtr.core.generated.WebserverResources;
 import org.mtr.core.servlet.*;
 import org.mtr.core.simulation.Simulator;
 import org.mtr.core.tool.Utilities;
+import org.mtr.core.timetable.EditorServer;
 import org.mtr.libraries.org.eclipse.jetty.servlet.ServletHolder;
 
 import javax.annotation.Nullable;
@@ -30,6 +31,7 @@ import java.util.function.Function;
 public class Main {
 
 	private final ObjectImmutableList<Simulator> simulators;
+	public final EditorServer timetable;
 	@Nullable
 	private final Webserver webserver;
 	@Nullable
@@ -59,6 +61,10 @@ public class Main {
 	}
 
 	public Main(Path rootPath, int webserverPort, boolean threadedSimulation, boolean threadedFileLoading, @Nullable Consumer<Webserver> additionalWebserverSetup, String... dimensions) {
+        this(rootPath, rootPath, webserverPort, threadedSimulation, threadedFileLoading, additionalWebserverSetup, dimensions);
+    }
+
+    public Main(Path rootPath, Path worldRoot, int webserverPort, boolean threadedSimulation, boolean threadedFileLoading, @Nullable Consumer<Webserver> additionalWebserverSetup, String... dimensions) {
 		final ObjectArrayList<Simulator> tempSimulators = new ObjectArrayList<>();
 
 		LOGGER.info("Loading files...");
@@ -68,8 +74,10 @@ public class Main {
 
 		simulators = new ObjectImmutableList<>(tempSimulators);
 
+		timetable = new EditorServer(worldRoot);
 		if (webserverPort > 0) {
 			webserver = new Webserver(webserverPort);
+			webserver.addServlet(new ServletHolder(timetable), "/timetable/*");
 			webserver.addServlet(new ServletHolder(new MainWebServlet(WebserverResources::get, "/")), "/");
 			webserver.addServlet(new ServletHolder(new SystemMapServlet(simulators)), "/mtr/api/map/*");
 			webserver.addServlet(new ServletHolder(new OBAServlet(simulators)), "/oba/api/where/*");
@@ -91,7 +99,11 @@ public class Main {
 		LOGGER.info("Server started with dimensions {}", Arrays.toString(dimensions));
 	}
 
-	public void manualTick() {
+	public Simulator getSimulator(String dimension) {
+ return simulators.stream().filter(simulator -> simulator.dimension.equals(dimension)).findFirst().orElse(null);
+ }
+
+ public void manualTick() {
 		simulators.forEach(Simulator::tick);
 	}
 
@@ -119,6 +131,7 @@ public class Main {
 		if (webserver != null) {
 			webserver.stop();
 		}
+		timetable.stop();
 
 		if (scheduledExecutorService != null) {
 			scheduledExecutorService.shutdown();

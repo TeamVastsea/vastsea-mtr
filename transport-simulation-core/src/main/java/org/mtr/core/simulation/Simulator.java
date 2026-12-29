@@ -104,6 +104,7 @@ public class Simulator extends Data implements Utilities {
 	}
 
 	public void tick() {
+ org.mtr.core.timetable.DepotTimetables.restore(this);
 		final long totalDifference = System.currentTimeMillis() - getCurrentMillis();
 		if (totalDifference >= SIMULATION_DIFFERENCE_LOGGING_THRESHOLD) {
 			if (totalDifference > MILLIS_PER_HOUR) {
@@ -145,12 +146,15 @@ public class Simulator extends Data implements Utilities {
 	}
 
 	public void instantDeployDepots(ObjectArrayList<Depot> depotsToInstantDeploy) {
-		final long oldLastMillis = lastMillis;
+		final ObjectArrayList<Depot> allowedDepots = new ObjectArrayList<>(depotsToInstantDeploy);
+ allowedDepots.removeIf(depot -> org.mtr.core.timetable.DepotTimetables.enabled(this,depot));
+ if (allowedDepots.isEmpty()) return;
+ final long oldLastMillis = lastMillis;
 		final long oldCurrentMillis = getCurrentMillis();
 		for (int i = 0; i < MILLIS_PER_DAY; i += MILLIS_PER_SECOND) {
 			lastMillis = getCurrentMillis();
 			setCurrentMillis(lastMillis + MILLIS_PER_SECOND);
-			depotsToInstantDeploy.forEach(depot -> depot.savedRails.forEach(siding -> siding.simulateTrain(MILLIS_PER_SECOND, null)));
+			allowedDepots.forEach(depot -> depot.savedRails.forEach(siding -> siding.simulateTrain(MILLIS_PER_SECOND, null)));
 		}
 		lastMillis = oldLastMillis;
 		setCurrentMillis(oldCurrentMillis);
@@ -268,7 +272,7 @@ public class Simulator extends Data implements Utilities {
 		try {
 			vehiclePositions.forEach(vehiclePositionsForTransportMode -> {
 				if (!vehiclePositionsForTransportMode.isEmpty()) {
-					vehiclePositionsForTransportMode.removeFirst();
+					vehiclePositionsForTransportMode.remove(0);
 				}
 				vehiclePositionsForTransportMode.add(new Object2ObjectAVLTreeMap<>());
 			});

@@ -23,3 +23,10 @@ mandatory = true
 versionRange = "[@minecraft@]"
 ordering = "NONE"
 side = "BOTH"
+
+[[dependencies.mtr]]
+modId = "architectury"
+mandatory = true
+versionRange = "[9.2.14,10)"
+ordering = "AFTER"
+side = "BOTH"

@@ -134,6 +134,7 @@ public abstract class Data {
 			});
 
 			if (this instanceof Simulator) {
+ org.mtr.core.timetable.WorkspaceUpdates.changed((Simulator)this);
 				try {
 					UpdateSquaremap.updateSquaremap((Simulator) this);
 				} catch (NoClassDefFoundError ignored) {

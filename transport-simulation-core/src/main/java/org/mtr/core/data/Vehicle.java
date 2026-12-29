@@ -35,7 +35,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 	private long doorCooldown;
 	private boolean atoOverride;
 
-	public final VehicleExtraData vehicleExtraData;
+	public VehicleExtraData vehicleExtraData;
 	private final Siding siding;
 	/**
 	 * If a vehicle is clientside, don't open the doors or start up automatically. Always wait for a socket update instead.
@@ -96,6 +96,14 @@ public class Vehicle extends VehicleSchema implements Utilities {
 	}
 
 	public void simulate(long millisElapsed, @Nullable ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions, @Nullable Long2LongAVLTreeMap vehicleTimesAlongRoute) {
+        if (departureIndex == -2 && isClientside && !vehicleExtraData.immutablePath.isEmpty()) {
+            final int index = Utilities.getIndexFromConditionalList(vehicleExtraData.immutablePath, railProgress);
+            if (millisElapsed > 0 && speed > 0 && index >= 0 && index < vehicleExtraData.immutablePath.size()) {
+                simulateMoving(Math.min(millisElapsed, TIMETABLE_MAX_MOVEMENT_STEP), null, index);
+            }
+            return;
+        }
+
 		final int currentIndex;
 		final BooleanBooleanImmutablePair containsDriverAndDoorOverride = vehicleExtraData.containsDriverAndDoorOverride();
 		manualCooldown = vehicleExtraData.getIsManualAllowed() && containsDriverAndDoorOverride.leftBoolean() ? vehicleExtraData.getManualToAutomaticTime() : Math.max(0, manualCooldown - millisElapsed);
@@ -390,7 +398,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 				if (stoppingCooldown > 0) {
 					stoppingPoint = Math.min(vehicleExtraData.getStoppingPoint(), pathStoppingPoint);
 				} else {
-					final double railBlockedDistance = railBlockedDistance(currentIndex, railProgress, safeStoppingDistance, vehiclePositions, true, false);
+					final double railBlockedDistance = railBlockedDistance(currentIndex, railProgress, safeStoppingDistance + timetable$stepLookAhead, vehiclePositions, true, false);
 					if (railBlockedDistance < 0) {
 						stoppingPoint = pathStoppingPoint;
 					} else {
@@ -423,7 +431,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 						speedTarget = upcomingSlowerSpeed * deviationSpeedAdjustment;
 						powerLevel = -POWER_LEVEL_RATIO;
 					} else {
-						speedTarget = vehicleExtraData.immutablePath.get(currentIndex).getSpeedLimitMetersPerMillisecond() * deviationSpeedAdjustment;
+						speedTarget = Math.min(timetable$cruise, vehicleExtraData.immutablePath.get(currentIndex).getSpeedLimitMetersPerMillisecond()) * deviationSpeedAdjustment;
 						powerLevel = Double.compare(speedTarget, speed) * POWER_LEVEL_RATIO;
 					}
 				}
@@ -471,6 +479,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 	 * @return the position (not the index) of the stop
 	 */
 	private double getPathStoppingPoint() {
+ if (Double.isFinite(timetable$stop)) return timetable$stop;
 		final double stoppingPointByStoppingIndex;
 		final PathData pathDataAto = Utilities.getElement(vehicleExtraData.immutablePath, (int) nextStoppingIndexAto);
 		final boolean pastAtoStoppingPoint = pathDataAto != null && railProgress > pathDataAto.getEndDistance();
@@ -565,7 +574,20 @@ public class Vehicle extends VehicleSchema implements Utilities {
 
 		if (siding != null) {
 			if (siding.area != null && data instanceof Simulator) {
-				final boolean needsUpdate = vehicleExtraData.checkForUpdate();
+				final boolean nativeUpdate = vehicleExtraData.checkForUpdate();
+                final boolean needsUpdate;
+                if (departureIndex == -2) {
+                    final long now = System.nanoTime();
+                    final String number = vehicleExtraData.timetable$tripNumber();
+                    final boolean moving = speed > 0;
+                    needsUpdate = nativeUpdate || moving != timetable$wasMoving || !number.equals(timetable$lastNumber)
+                            || now - timetable$lastUpdate >= (moving ? 100_000_000 : 500_000_000);
+                    if (needsUpdate) {
+                        timetable$lastUpdate = now;
+                        timetable$lastNumber = number;
+                        timetable$wasMoving = moving;
+                    }
+                } else needsUpdate = nativeUpdate;
 				// TODO for continuous movement, maybe only send the path once rather than sending the entire path for each vehicle
 				final int pathUpdateIndex = transportMode.continuousMovement ? 0 : Math.max(0, index + 1);
 				((Simulator) data).clients.forEach(client -> {
@@ -577,7 +599,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 				});
 			}
 
-			vehicleExtraData.setRoutePlatformInfo(siding.area, currentIndex);
+			if (departureIndex != -2) vehicleExtraData.setRoutePlatformInfo(siding.area, currentIndex);
 		}
 	}
 
@@ -697,4 +719,159 @@ public class Vehicle extends VehicleSchema implements Utilities {
 		final double distanceToEnd = pathData.getEndDistance() - Math.clamp(upperRailProgress, pathData.getStartDistance(), pathData.getEndDistance());
 		return new DoubleDoubleImmutablePair(pathData.reversePositions ? distanceToEnd : distanceFromStart, pathData.getEndDistance() - pathData.getStartDistance() - (pathData.reversePositions ? distanceFromStart : distanceToEnd));
 	}
+
+ private static final long TIMETABLE_MAX_MOVEMENT_STEP = 250;
+    private double timetable$stop = Double.POSITIVE_INFINITY;
+    private double timetable$cruise = Double.POSITIVE_INFINITY;
+    private double timetable$lastPhysicsStop;
+    private double timetable$stepLookAhead;
+    private long timetable$lastUpdate;
+    private String timetable$lastNumber = "";
+    private boolean timetable$wasMoving;
+    private boolean timetable$signalIntervention;
+
+
+
+    public record Step(double distance, double speed, double stop) {}
+
+    public boolean dispatchTimetable(VehicleExtraData journeyData, long departureTime,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> positions) {
+        final VehicleExtraData parkedData = vehicleExtraData;
+        vehicleExtraData = journeyData;
+        final boolean canPlace;
+        try {
+            canPlace = timetable$canPlace(journeyData.getDefaultPosition(), positions);
+        } finally {
+            vehicleExtraData = parkedData;
+        }
+        if (!canPlace) return false;
+
+        final ObjectOpenHashSet<VehicleRidingEntity> riders = new ObjectOpenHashSet<>();
+        parkedData.iterateRidingEntities(riders::add);
+        journeyData.addRidingEntities(riders);
+        vehicleExtraData = journeyData;
+        railProgress = journeyData.getDefaultPosition();
+        departureIndex = -2;
+        sidingDepartureTime = departureTime;
+        speed = 0;
+        elapsedDwellTime = 0;
+        nextStoppingIndexAto = 0;
+        nextStoppingIndexManual = 0;
+        stoppingCooldown = 0;
+        timetable$lastUpdate = 0;
+        journeyData.closeDoors();
+        setNextStoppingIndex();
+        return true;
+    }
+
+    public boolean timetable$updateDriver(long millis) {
+        var access = vehicleExtraData;
+        if (data instanceof Simulator simulator) {
+            access.removeRidingEntitiesIf(rider -> !simulator.isRiding(rider.uuid, getId()));
+        }
+        var controls = access.containsDriverAndDoorOverride();
+        manualCooldown = vehicleExtraData.getIsManualAllowed() && controls.leftBoolean()
+                ? Math.max(1, access.getManualToAutomaticTime()) : Math.max(0, manualCooldown - millis);
+        doorCooldown = vehicleExtraData.getDoorMultiplier() > 0 || controls.rightBoolean()
+                ? Vehicle.DOOR_MOVE_TIME + 1_000 : Math.max(0, doorCooldown - millis);
+        access.setIsCurrentlyManual(isCurrentlyManual());
+        // Native braking can temporarily set ATO override. Keep tracking the manual itinerary while it acts.
+        return isCurrentlyManual() || (manualCooldown > 0 && timetable$signalIntervention && atoOverride);
+    }
+
+    private boolean timetable$canDepart() {
+        return doorCooldown == 0 && vehicleExtraData.getDoorMultiplier() < 0
+                && (!isCurrentlyManual() || vehicleExtraData.getPowerLevel() > 0);
+    }
+
+    public boolean timetable$canPlace(double distance, ObjectArrayList<Object2ObjectAVLTreeMap<Position,
+            Object2ObjectAVLTreeMap<Position, VehiclePosition>>> positions) {
+        var path = vehicleExtraData.immutablePath;
+        double rear = Math.max(0, distance - vehicleExtraData.getTotalVehicleLength());
+        int index = Utilities.getIndexFromConditionalList(path, rear);
+        return index >= 0 && index < path.size() && railBlockedDistance(index, rear, distance - rear, positions, false, true) < 0;
+    }
+    public Step timetable$step(double distance, double oldSpeed, double stop, double cruise, long millis,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> positions) {
+        var path = vehicleExtraData.immutablePath;
+        int index = Utilities.getIndexFromConditionalList(path, distance);
+        if (millis <= 0 || stop <= distance || index < 0 || index >= path.size()) return new Step(distance, oldSpeed, stop);
+        if (oldSpeed == 0 && !timetable$canDepart()) return new Step(distance, 0, distance);
+        var currentRail = path.get(index);
+        if (index > 0 && distance == currentRail.getStartDistance() && path.get(index - 1).isOppositeRail(currentRail)) {
+            // The old rear becomes the new front at the same world position.
+            double newFront = Math.min(stop, distance + vehicleExtraData.getTotalVehicleLength());
+            if (railBlockedDistance(index, newFront, 0, positions, true, false) >= 0) {
+                return new Step(distance, 0, distance);
+            }
+            return new Step(newFront, 0, stop);
+        }
+        railProgress = distance;
+        speed = oldSpeed;
+        // Refresh a cached signal stop once it is behind the train or the occupancy may have changed.
+        if (oldSpeed == 0 || timetable$lastPhysicsStop <= distance || millis >= TIMETABLE_MAX_MOVEMENT_STEP) {
+            stoppingCooldown = 0;
+        }
+        if (stoppingCooldown > 0) vehicleExtraData.setStoppingPoint(timetable$lastPhysicsStop);
+        deviationSpeedAdjustment = 1;
+        timetable$stop = stop;
+        timetable$cruise = cruise;
+        timetable$stepLookAhead = (oldSpeed + vehicleExtraData.getAcceleration() * millis) * millis;
+        try {
+            simulateMoving(millis, positions, index);
+            stoppingCooldown = Math.max(0, stoppingCooldown - millis);
+            timetable$lastPhysicsStop = vehicleExtraData.getStoppingPoint();
+            return new Step(railProgress, speed, timetable$lastPhysicsStop);
+        } finally {
+            timetable$stop = timetable$cruise = Double.POSITIVE_INFINITY;
+            timetable$stepLookAhead = 0;
+        }
+    }
+
+    public Step timetable$driveManually(double distance, double oldSpeed, boolean facing, boolean takingControl, long millis,
+            ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> positions) {
+        var path = vehicleExtraData.immutablePath;
+        int index = Utilities.getIndexFromConditionalList(path, distance);
+        if (index < 0 || index >= path.size()) return new Step(distance, oldSpeed, distance);
+        railProgress = distance;
+        speed = oldSpeed;
+        var access = vehicleExtraData;
+        if (takingControl) {
+            reversed = facing;
+            setNextStoppingIndex();
+            stoppingCooldown = 0;
+            timetable$signalIntervention = false;
+        } else {
+            access.setStoppingPoint(timetable$lastPhysicsStop);
+        }
+        if (millis > 0) {
+            if (speed == 0) {
+                simulateStopped(millis, positions, index);
+            } else {
+                boolean manualBeforeMove = isCurrentlyManual();
+                simulateMoving(millis, positions, index);
+                timetable$signalIntervention = atoOverride && (manualBeforeMove || timetable$signalIntervention);
+            }
+            stoppingCooldown = Math.max(0, stoppingCooldown - millis);
+        }
+        timetable$lastPhysicsStop = vehicleExtraData.getStoppingPoint();
+        access.setIsCurrentlyManual(isCurrentlyManual());
+        return new Step(railProgress, speed, timetable$lastPhysicsStop);
+    }
+
+    public void timetable$publish(double distance, double plannedSpeed, boolean facing, double stop,
+            Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> positions) {
+        railProgress = distance;
+        reversed = facing;
+        speed = plannedSpeed;
+        int index = Utilities.getIndexFromConditionalList(vehicleExtraData.immutablePath, distance);
+        if (index >= 0 && index < vehicleExtraData.immutablePath.size()) {
+            int ahead = Math.min(index + 4, vehicleExtraData.immutablePath.size() - 1);
+            vehicleExtraData.setStoppingPoint(Math.max(distance,
+                    Math.min(stop, vehicleExtraData.immutablePath.get(ahead).getEndDistance())));
+            writeVehiclePositions(index, positions);
+        }
+    }
+
+
 }
