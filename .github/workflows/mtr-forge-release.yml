@@ -1,4 +1,4 @@
-name: MTR Forge and Fabric release build
+name: MTR Forge release build
 
 on:
   workflow_dispatch:
@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: error
 
   jar:
-    name: Build universal Forge and Fabric JARs
+    name: Build universal Forge JAR
     needs: natives
     runs-on: ubuntu-22.04
     steps:
@@ -100,30 +100,10 @@ jobs:
           pattern: meshoptimizer-*
           merge-multiple: true
           path: native-resources
-      - name: Build shared website
-        run: |
-          ./gradlew :mtr:common:setupWebsiteFiles -PminecraftVersion=1.20.1
-          npm ci --prefix mtr/website
-          npm run build --prefix mtr/website
-      - name: Build and test Forge release
-        if: hashFiles('mtr/forge/build.gradle') != ''
-        run: |
-          ./gradlew :mtr:forge:setupFiles -PminecraftVersion=1.20.1
-          ./gradlew :mtr:common:test :mtr:forge:build -PminecraftVersion=1.20.1 -PmeshOptimizerNativesDirectory="$PWD/native-resources" -PmeshOptimizerRequireAllPlatforms=true
-      - name: Build and test Fabric release
-        if: hashFiles('mtr/fabric/build.gradle') != ''
-        run: |
-          ./gradlew :mtr:fabric:setupFiles -PminecraftVersion=1.20.1
-          ./gradlew :mtr:common:test :mtr:fabric:build -PminecraftVersion=1.20.1 -PmeshOptimizerNativesDirectory="$PWD/native-resources" -PmeshOptimizerRequireAllPlatforms=true
+      - name: Build Forge release
+        run: ./build-forge.sh --release native-resources
       - uses: actions/upload-artifact@v4
-        if: hashFiles('mtr/forge/build.gradle') != ''
         with:
           name: MTR-forge-universal
           path: mtr/build/release/MTR-forge-*.jar
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('mtr/fabric/build.gradle') != ''
-        with:
-          name: MTR-fabric-universal
-          path: mtr/build/release/MTR-fabric-*.jar
           if-no-files-found: error

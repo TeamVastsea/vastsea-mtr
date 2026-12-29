@@ -1,19 +1,11 @@
 # Vastsea MTR
 
-面向 Minecraft 1.20.1 Forge 和 Fabric 的 MTR 仓库，公共功能通过 Architectury common 模块共享。
+面向 Minecraft 1.20.1 Forge 的 MTR 仓库。
 
 | 目录 | 导入来源 | 基线 |
 | --- | --- | --- |
 | `mtr/` | `Minecraft-Transit-Railway/Minecraft-Transit-Railway` | `739dba4488fd`（4.0.5） |
 | `transport-simulation-core/` | `Minecraft-Transit-Railway/Transport-Simulation-Core` | `ecde7247f420`（待与随附核心 JAR 核对） |
-
-## 加载器支持与功能差异
-
-安装对应加载器的 MTR JAR 和 Architectury API 9.2.14 至 9.x。Fabric 端还需要 Fabric API。
-
-- 时刻表、车辆与轨道、配置界面、仪表盘和地图磁盘缓存使用 common 中的公共实现。
-- **Forge 专用功能**包括 Distant Horizons 远景列车、远景轨道和对应的车辆距离雾处理。渲染主体已共享到 common，目前由 Forge 的渲染事件适配启用，Fabric 端暂未接入。
-- Xaero World Map / JourneyMap 仪表盘地图接入已由 common 共享，Fabric 端的地图模组联动仍待游戏内验证。
 
 ## 时刻表
 
@@ -23,7 +15,7 @@
 
 ## 附属模组兼容性
 
-已有的 Joban Client Mod（JCM）兼容补丁面向 Forge 1.20.1，文件名带 `-r2` 的 `Vastsea-JCM` 用于替换官方 JCM JAR。该补丁与本次 Architectury 迁移版本的二进制兼容性仍待验证。 [兼容包下载](https://github.com/TeamVastsea/vastsea-mtr/releases)
+如果使用 Joban Client Mod（JCM），请从 GitHub Releases 下载适用于 Vastsea MTR 的 Forge 1.20.1 补丁版。当前版本使用文件名带 `-r2` 的 `Vastsea-JCM`，用它替换官方 JCM JAR。 [兼容包下载](https://github.com/TeamVastsea/vastsea-mtr/releases)
 
 ### Distant Horizons
 
@@ -41,14 +33,14 @@ MTR 设置中的 **Distant Horizons** 页面显示远景轨道和列车缓存的
 
 ```sh
 ./gradlew :transport-simulation-core:build
-./gradlew :mtr:common:test :mtr:fabric:build :mtr:forge:build -PminecraftVersion=1.20.1
+./gradlew :mtr:forge:build -PminecraftVersion=1.20.1
 ```
 
 完整的 Forge 1.20.1 和网站构建流程（包括生成文件和 npm 构建）运行 `./build-forge.sh`。MTR 产物位于 `mtr/build/release/`。
 
 开发构建会复用当前平台的 meshoptimizer 原生库，缓存按源码哈希保存在 Gradle 用户目录的 `caches/mtr-meshoptimizer/` 下。
 
-正式发布使用 GitHub Actions 的 **MTR Forge and Fabric release build** 工作流。它在 Windows、Linux、macOS 的 x86_64 和 ARM64 环境编译并验证原生库，再将六个平台的库打包进各自的 Forge 和 Fabric JAR。构建完成后下载对应的 `MTR-forge-universal` 或 `MTR-fabric-universal` artifact。已有完整原生资源目录时，也可本地构建 Forge 发布包。
+正式发布使用 GitHub Actions 的 **MTR Forge release build** 工作流。它在 Windows、Linux、macOS 的 x86_64 和 ARM64 环境编译并验证原生库，再将六个平台的库打包进同一个 Forge JAR。构建完成后下载 `MTR-forge-universal` artifact。已有完整原生资源目录时，也可本地运行：
 
 ```sh
 ./build-forge.sh --release /path/to/native-resources

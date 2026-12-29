@@ -1,45 +1,204 @@
 import org.apache.tools.ant.filters.ReplaceTokens
+import org.mtr.mod.BuildTools
 
-architectury {
-	platformSetupLoomIde()
-	forge()
+plugins {
+	id "net.neoforged.moddev.legacyforge" version "2.0.152"
 }
 
-loom {
-	accessWidenerPath = project(":common").loom.accessWidenerPath
-	forge {
-		convertAccessWideners = true
-		extraAccessWideners.add loom.accessWidenerPath.get().asFile.name
-		mixinConfig "mtr.mixins.json"
+final BuildTools buildTools = new BuildTools(minecraftVersion, "forge", project)
+
+legacyForge.setVersion("${minecraftVersion}-${buildTools.getForgeVersion()}")
+
+legacyForge {
+	runs {
+		client { client() }
+		server { server() }
 	}
-}
-
-configurations {
-	developmentForge.extendsFrom common
-}
-
-if (minecraftVersion == "1.20.1") {
-	sourceSets.main.java.srcDir "src/distantHorizons/java"
-	["jar", "shadowJar"].each { taskName ->
-		tasks.named(taskName) {
-			manifest.attributes "MixinConfigs": "mtr.mixins.json"
+	mods {
+		mtr {
+			sourceSet sourceSets.main
 		}
 	}
 }
 
+sourceSets.main.resources { srcDir "src/generated/resources" }
+
+// Keep the bundled libraries in the same transforming class loader as MTR in development.
+// They are already included in the production shadow JAR.
+sourceSets.create("devLibraries")
+final devLibraryDirectory = layout.buildDirectory.dir("generated/devLibraries")
+final unpackDevLibraries = tasks.register("unpackDevLibraries", Sync) {
+	from {
+		configurations.shadowImplementation.findAll { !it.name.startsWith("universalcraft-") }.collect { zipTree(it) }
+	}
+	// The published UniversalCraft Forge artifact uses SRG members. In dev use the
+	// named artifact provided by the mod dependency remapping transform.
+	from {
+		configurations.runtimeClasspath.findAll { it.name.startsWith("universalcraft-") || it.name.startsWith("kotlin-stdlib-") }.collect { zipTree(it) }
+	}
+	into devLibraryDirectory
+	exclude "META-INF/**", "module-info.class"
+    // A stale unpacked copy can take precedence over the compiled source classes
+    // in Forge's combined development mod. Track exclusions as task inputs.
+    exclude(project.replacedCoreClassFiles)
+    inputs.property("replacedCoreClassFiles", project.replacedCoreClassFiles)
+    outputs.upToDateWhen {
+        fileTree(devLibraryDirectory).matching {
+            include(project.replacedCoreClassFiles)
+        }.isEmpty()
+    }
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+sourceSets.devLibraries.output.dir(devLibraryDirectory, builtBy: unpackDevLibraries)
+legacyForge.mods.mtr.sourceSet(sourceSets.devLibraries)
+tasks.named("runClient") { dependsOn unpackDevLibraries }
+tasks.named("runServer") { dependsOn unpackDevLibraries }
+
+if (minecraftVersion == "1.20.1") {
+	sourceSets.main.java.srcDir "src/distantHorizons/java"
+	sourceSets.main.java.srcDir "src/mapCompat/java"
+	sourceSets.main.resources.srcDir "src/distantHorizons/resources"
+	["jar", "shadowJar"].each { taskName ->
+		tasks.named(taskName) {
+			manifest.attributes "MixinConfigs": "mtr.mixins.json,mtr.vehicle-fog.mixins.json"
+		}
+	}
+}
+
+if (minecraftVersion == "1.20.1") {
+	final nativeSources = fileTree("../meshoptimizer-native") {
+		include "CMakeLists.txt", "**/*.cpp", "**/*.h", "**/*.hpp", "**/*.cmake"
+	}
+	// A change to the JNI bridge or pinned meshoptimizer source invalidates the prebuilt cache.
+	final digest = java.security.MessageDigest.getInstance("SHA-256")
+	nativeSources.files.sort { it.path }.each { source ->
+		digest.update(source.name.getBytes("UTF-8"))
+		digest.update(source.bytes)
+	}
+	final nativeVersion = digest.digest().encodeHex().toString()
+	final nativeBuild = layout.buildDirectory.dir("meshoptimizer-native/${nativeVersion}")
+	final nativeResources = new File(gradle.gradleUserHomeDir, "caches/mtr-meshoptimizer/${nativeVersion}")
+	final osName = System.getProperty("os.name").toLowerCase(Locale.ROOT)
+	final nativeOs = osName.contains("mac") ? "macos" : osName.contains("win") ? "windows" : "linux"
+	final nativeArch = ["aarch64", "arm64"].contains(System.getProperty("os.arch")) ? "arm64" : "x86_64"
+	final platformPath = "natives/meshoptimizer/${nativeOs}-${nativeArch}"
+	final nativeInstall = new File(nativeResources, platformPath)
+	final libraryName = System.mapLibraryName("vastsea_meshoptimizer")
+	final hasNative = { File directory ->
+		new File(directory, libraryName).isFile() && new File(directory, "meshoptimizer-LICENSE.md").isFile()
+	}
+	final prebuiltResources = providers.gradleProperty("meshOptimizerNativesDirectory").map { file(it) }.orNull
+	final hasPrebuilt = prebuiltResources != null && hasNative(new File(prebuiltResources, platformPath))
+	final needsNativeBuild = { !hasPrebuilt && !hasNative(nativeInstall) }
+	// IDE-launched Gradle may lack the Homebrew directory on PATH.
+	final cmake = providers.gradleProperty("meshOptimizerCmakeExecutable").getOrElse(
+			["/opt/homebrew/bin/cmake", "/usr/local/bin/cmake"].find { new File(it).canExecute() } ?: "cmake")
+	final configureNative = tasks.register("configureMeshOptimizer", Exec) {
+		onlyIf { needsNativeBuild() }
+		inputs.files(nativeSources)
+		outputs.file(nativeBuild.map { it.file("CMakeCache.txt") })
+		environment "JAVA_HOME", javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }.get().metadata.installationPath.asFile.absolutePath
+		commandLine cmake, "-S", file("../meshoptimizer-native"), "-B", nativeBuild.get().asFile, "-DCMAKE_BUILD_TYPE=Release"
+	}
+	final buildNative = tasks.register("buildMeshOptimizer", Exec) {
+		dependsOn configureNative
+		onlyIf { needsNativeBuild() }
+		inputs.files(nativeSources)
+		outputs.dir(nativeBuild)
+		commandLine cmake, "--build", nativeBuild.get().asFile, "--config", "Release", "--parallel"
+	}
+	final installNative = tasks.register("installMeshOptimizer", Exec) {
+		dependsOn buildNative
+		onlyIf { needsNativeBuild() }
+		inputs.files(nativeSources)
+		outputs.dir(nativeInstall)
+		commandLine cmake, "--install", nativeBuild.get().asFile, "--config", "Release", "--prefix", nativeInstall
+	}
+	// Release builds must package every supported JVM platform.
+	final releasePlatforms = [
+			"macos-x86_64": "libvastsea_meshoptimizer.dylib",
+			"macos-arm64": "libvastsea_meshoptimizer.dylib",
+			"linux-x86_64": "libvastsea_meshoptimizer.so",
+			"linux-arm64": "libvastsea_meshoptimizer.so",
+			"windows-x86_64": "vastsea_meshoptimizer.dll",
+			"windows-arm64": "vastsea_meshoptimizer.dll"
+	]
+	final releaseEntries = releasePlatforms.collectMany { platform, library ->
+		["natives/meshoptimizer/${platform}/${library}", "natives/meshoptimizer/${platform}/meshoptimizer-LICENSE.md"]
+	}
+	final requireAllPlatforms = providers.gradleProperty("meshOptimizerRequireAllPlatforms").map { it.toBoolean() }.getOrElse(false)
+	final verifyNativeBundle = tasks.register("verifyMeshOptimizerBundle") {
+		doLast {
+			final missing = releaseEntries.findAll { entry ->
+				prebuiltResources == null || !new File(prebuiltResources, entry).isFile() || new File(prebuiltResources, entry).length() == 0
+			}
+			if (!missing.isEmpty()) {
+				throw new GradleException("Incomplete meshoptimizer release bundle. Supply -PmeshOptimizerNativesDirectory with all six platform libraries. Missing: ${missing.join(', ')}")
+			}
+		}
+	}
+	if (requireAllPlatforms) {
+		tasks.named("processResources") { dependsOn verifyNativeBundle }
+		// Check the actual shadow JAR after assembly and before copying it to the release directory.
+		tasks.named("build") {
+			doLast {
+				final archive = tasks.named("shadowJar").get().archiveFile.get().asFile
+				new java.util.zip.ZipFile(archive).withCloseable { jar ->
+					final missing = releaseEntries.findAll { entry -> jar.getEntry(entry) == null || jar.getEntry(entry).size <= 0 }
+					if (!missing.isEmpty()) {
+						throw new GradleException("Missing meshoptimizer natives in ${archive.name}: ${missing.join(', ')}")
+					}
+				}
+			}
+		}
+	}
+	// A complete externally supplied native bundle takes precedence over local compilation.
+	if (prebuiltResources != null) {
+		sourceSets.main.resources.srcDir(prebuiltResources)
+	}
+	if (!hasPrebuilt && !requireAllPlatforms) {
+		sourceSets.main.resources.srcDir(nativeResources)
+		tasks.named("processResources") { dependsOn installNative }
+	}
+}
 
 
 dependencies {
-	forge "net.minecraftforge:forge:${minecraftVersion}-47.4.32"
-	common(project(path: ":common", configuration: "namedElements")) { transitive false }
-	shadowCommon(project(path: ":common", configuration: "transformProductionForge")) { transitive false }
-	modApi "dev.architectury:architectury-forge:${architecturyApiVersion}"
+	annotationProcessor "org.spongepowered:mixin:+:processor"
+	shadowImplementation "org.mtr:Minecraft-Mappings-forge-${minecraftVersion}:0.0.1-dev"
 	modImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
 	shadowImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
 
-	modCompileOnly "maven.modrinth:jade:11.13.3+forge"
+	if (minecraftVersion == "1.20.1") {
+		// Distant Horizons API 7.4.0, supplied at runtime by the optional client mod.
+		compileOnly "maven.modrinth:distanthorizonsapi:ZLWfEcCV"
+		// Remap the published DH mod for development runs; the release JAR stays optional.
+		modRuntimeOnly "maven.modrinth:distanthorizons:RGAfD4UQ"
+	}
 
-	modCompileOnly "mcp.mobius.waila:wthit-api:forge-8.17.0"
+	if (buildTools.hasJadeSupport()) {
+		modCompileOnly "maven.modrinth:jade:${buildTools.getJadeVersion()}"
+	}
+
+	if (buildTools.hasWthitSupport()) {
+		modCompileOnly "mcp.mobius.waila:wthit-api:${buildTools.getWthitVersion()}"
+	}
+}
+
+mixin {
+	add sourceSets.main, "mtr.refmap.json"
+	config "mtr.mixins.json"
+	if (minecraftVersion == "1.20.1") {
+		config "mtr.vehicle-fog.mixins.json"
+	}
+}
+
+java {
+	toolchain {
+		languageVersion.set(JavaLanguageVersion.of(buildTools.javaLanguageVersion))
+	}
+	withSourcesJar()
+	withJavadocJar()
 }
 
 tasks.register("setupFiles") {
@@ -51,68 +210,84 @@ tasks.register("setupFiles") {
 		rename "(.+).template.toml", "\$1.toml"
 	}
 
-	dependsOn ":common:setupFiles"
+	delete fileTree("src/main/java/org/mtr/mod")
+	delete fileTree("src/main/java/org/mtr/legacy")
+	delete fileTree("src/main/resources/assets")
+	delete fileTree("src/main/resources/data")
 
 	copy {
 		outputs.upToDateWhen { false }
-		from "../common/src/main/JadeConfigTemplate.java"
-		into "src/main/java/org/mtr/init"
-		rename "(.+)Template.java", "\$1.java"
+		from "../fabric/src/main/java/org/mtr/mod"
+		into "src/main/java/org/mtr/mod"
 	}
 
 	copy {
 		outputs.upToDateWhen { false }
-		from "../common/src/main/WthitConfigTemplate.java"
-		into "src/main/java/org/mtr/init"
-		rename "(.+)Template.java", "\$1.java"
+		from "../fabric/src/main/java/org/mtr/legacy"
+		into "src/main/java/org/mtr/legacy"
 	}
 
 	copy {
 		outputs.upToDateWhen { false }
-		from "../common/src/main/wthit_plugins_template.json"
-		into "src/main/resources"
-		rename "(.+)_template.json", "\$1.json"
+		from "../fabric/src/main/java/org/mtr/core"
+		into "src/main/java/org/mtr/core"
+	}
+
+	copy {
+		outputs.upToDateWhen { false }
+		from "../fabric/src/main/resources/assets"
+		into "src/main/resources/assets"
+	}
+
+	copy {
+		outputs.upToDateWhen { false }
+		from "../fabric/src/main/resources/data"
+		into "src/main/resources/data"
+	}
+
+	if (buildTools.hasJadeSupport()) {
+		copy {
+			outputs.upToDateWhen { false }
+			from "../fabric/src/main/JadeConfigTemplate.java"
+			into "src/main/java/org/mtr/init"
+			rename "(.+)Template.java", "\$1.java"
+		}
+	} else {
+		delete fileTree("src/main/java/org/mtr/init/JadeConfig.java")
+	}
+
+	if (buildTools.hasWthitSupport()) {
+		copy {
+			outputs.upToDateWhen { false }
+			from "../fabric/src/main/WthitConfigTemplate.java"
+			into "src/main/java/org/mtr/init"
+			rename "(.+)Template.java", "\$1.java"
+		}
+
+		copy {
+			outputs.upToDateWhen { false }
+			from "../fabric/src/main/wthit_plugins_template.json"
+			into "src/main/resources"
+			rename "(.+)_template.json", "\$1.json"
+		}
+	} else {
+		delete fileTree("src/main/java/org/mtr/init/WthitConfig.java")
+		delete fileTree("src/main/resources/wthit_plugins.json")
 	}
 }
 
 build {
 	doLast {
-		copy {
-			from tasks.named("remapJar").get().archiveFile
-			into rootProject.file("build/release")
-			rename { "MTR-forge-${version}+${minecraftVersion}${excludeAssets == "true" ? "-server" : ""}.jar" }
-		}
+		buildTools.copyBuildFile(excludeAssets == "true")
 	}
 }
 
 shadowJar {
-	exclude "fabric.mod.json"
 	exclude excludeAssets == "true" ? "assets" : "abc123"
 }
 
-// Forge's development class loader needs the shaded dependencies in the mod's
-// source roots, including the complete patched simulation core artifact.
-sourceSets.create("devLibraries")
-final devLibraryDirectory = layout.buildDirectory.dir("generated/devLibraries")
-final unpackDevLibraries = tasks.register("unpackDevLibraries", Sync) {
-	dependsOn project(":common").tasks.named("patchedCoreJar")
-	from {
-		configurations.shadowImplementation.findAll { !it.name.startsWith("universalcraft-") }.collect { zipTree(it) }
-	}
-	from {
-		configurations.runtimeClasspath.findAll { it.name.startsWith("universalcraft-") || it.name.startsWith("kotlin-stdlib-") }.collect { zipTree(it) }
-	}
-	into devLibraryDirectory
-	exclude "META-INF/**", "module-info.class"
-	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+obfuscation {
+	reobfuscate(tasks.named("shadowJar"), sourceSets.main)
 }
-sourceSets.devLibraries.output.dir(devLibraryDirectory, builtBy: unpackDevLibraries)
-sourceSets.devLibraries.output.classesDirs.from(devLibraryDirectory)
-loom.mods {
-	mtr {
-		sourceSet sourceSets.main
-		sourceSet sourceSets.devLibraries
-	}
-}
-tasks.named("runClient") { dependsOn unpackDevLibraries }
-tasks.named("runServer") { dependsOn unpackDevLibraries }
+
+assemble.dependsOn shadowJar
