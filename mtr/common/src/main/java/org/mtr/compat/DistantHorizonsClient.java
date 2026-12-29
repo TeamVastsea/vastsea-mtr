@@ -22,15 +22,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.mtr.core.data.Rail;
 import org.mtr.core.data.TransportMode;
 import org.mtr.core.data.VehicleCar;
@@ -56,23 +48,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-@Mod.EventBusSubscriber(modid = Init.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class DistantHorizonsClient {
 
-	@SubscribeEvent
-	public static void setup(FMLClientSetupEvent event) {
-		if (ModList.get().isLoaded("distanthorizons")) {
-			event.enqueueWork(() -> {
-				try {
-					if (DhApi.getApiMajorVersion() == 7 && DhApi.getApiMinorVersion() >= 2) {
-						DistantHorizonsCompat.instance = new Renderer();
-					} else {
-						Init.LOGGER.info("MTR Distant Horizons support requires DH API 7.2 or later in the 7.x series");
-					}
-				} catch (LinkageError error) {
-					Init.LOGGER.warn("Could not load the MTR Distant Horizons integration", error);
-				}
-			});
+	public static boolean setup() {
+		try {
+			if (DhApi.getApiMajorVersion() == 7 && DhApi.getApiMinorVersion() >= 2) {
+				DistantHorizonsCompat.instance = new Renderer();
+				return true;
+			} else {
+				Init.LOGGER.info("MTR Distant Horizons support requires DH API 7.2 or later in the 7.x series");
+			}
+		} catch (LinkageError error) {
+			Init.LOGGER.warn("Could not load the MTR Distant Horizons integration", error);
+		}
+		return false;
+	}
+
+	public static void beginFrame() {
+		if (DistantHorizonsCompat.instance instanceof Renderer renderer) {
+			renderer.beginFrame();
+		}
+	}
+
+	public static void renderVehiclesAfterWorld(PoseStack poseStack, Vec3 camera) {
+		if (DistantHorizonsCompat.instance instanceof Renderer renderer) {
+			renderer.renderVehiclesAfterWorld(poseStack, camera);
 		}
 	}
 
@@ -120,17 +120,6 @@ public final class DistantHorizonsClient {
 		private long vehicleMillisElapsed;
 
 		private Renderer() {
-			MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::renderVehiclesAfterWorld);
-			MinecraftForge.EVENT_BUS.addListener((TickEvent.RenderTickEvent event) -> {
-				if (event.phase == TickEvent.Phase.START) {
-					vehiclesDeferred = false;
-					renderedLodCars.clear();
-					detailedCarsThisFrame.clear();
-					lodPassAfterVehicles = lodPassOccurred && lodPassAfterVehicles;
-					lodPassOccurred = false;
-					vehicleFrameStarted = false;
-				}
-			});
 			DhApi.events.bind(DhApiBeforeRenderSetupEvent.class, new DhApiBeforeRenderSetupEvent() {
 				@Override
 				public void beforeSetup(DhApiEventParam<DhApiRenderParam> event) {
@@ -150,6 +139,15 @@ public final class DistantHorizonsClient {
 					if (nativeRendering && renderParam.renderPass != EDhApiRenderPass.TRANSPARENT) renderOpenGl(renderParam);
 				}
 			});
+		}
+
+		private void beginFrame() {
+			vehiclesDeferred = false;
+			renderedLodCars.clear();
+			detailedCarsThisFrame.clear();
+			lodPassAfterVehicles = lodPassOccurred && lodPassAfterVehicles;
+			lodPassOccurred = false;
+			vehicleFrameStarted = false;
 		}
 
 		@Override
@@ -180,16 +178,14 @@ public final class DistantHorizonsClient {
 			return true;
 		}
 
-		private void renderVehiclesAfterWorld(RenderLevelStageEvent event) {
-			if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || !vehiclesDeferred) return;
+		private void renderVehiclesAfterWorld(PoseStack poseStack, Vec3 camera) {
+			if (!vehiclesDeferred) return;
 			vehiclesDeferred = false;
 			final Minecraft minecraft = Minecraft.getInstance();
-			final var camera = event.getCamera().getPosition();
-			// Both DH fade passes finish before particles. This stage retains the world-view
-			// pose stack, unlike Forge 1.20.1's AFTER_LEVEL projection pose stack.
+			// The caller supplies the world-view pose stack after both DH fade passes.
 			minecraft.gameRenderer.lightTexture().turnOnLightLayer();
 			try {
-				GraphicsContext.createInstanceSafe(event.getPoseStack(), vehicleBuffers, graphicsHolder ->
+				GraphicsContext.createInstanceSafe(poseStack, vehicleBuffers, graphicsHolder ->
 						MainRenderer.renderDeferredVehicles(graphicsHolder, camera, vehicleMillisElapsed));
 				vehicleBuffers.endBatch();
 			} finally {

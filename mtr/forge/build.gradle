@@ -11,7 +11,6 @@ loom {
 		convertAccessWideners = true
 		extraAccessWideners.add loom.accessWidenerPath.get().asFile.name
 		mixinConfig "mtr.mixins.json"
-		mixinConfig "mtr.vehicle-fog.mixins.json"
 	}
 }
 
@@ -21,11 +20,9 @@ configurations {
 
 if (minecraftVersion == "1.20.1") {
 	sourceSets.main.java.srcDir "src/distantHorizons/java"
-	sourceSets.main.java.srcDir "src/mapCompat/java"
-	sourceSets.main.resources.srcDir "src/distantHorizons/resources"
 	["jar", "shadowJar"].each { taskName ->
 		tasks.named(taskName) {
-			manifest.attributes "MixinConfigs": "mtr.mixins.json,mtr.vehicle-fog.mixins.json"
+			manifest.attributes "MixinConfigs": "mtr.mixins.json"
 		}
 	}
 }
@@ -39,11 +36,6 @@ dependencies {
 	modApi "dev.architectury:architectury-forge:${architecturyApiVersion}"
 	modImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
 	shadowImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-forge:436") { transitive = false }
-
-	if (minecraftVersion == "1.20.1") {
-		// Distant Horizons API 7.4.0, supplied at runtime by the optional client mod.
-		compileOnly "maven.modrinth:distanthorizonsapi:ZLWfEcCV"
-	}
 
 	modCompileOnly "maven.modrinth:jade:11.13.3+forge"
 

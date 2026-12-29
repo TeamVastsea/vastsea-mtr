@@ -6,12 +6,6 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraft.resources.ResourceLocation;
 import org.mtr.mod.Init;
 import org.mtr.mod.screen.DashboardMapCompat;
 import org.mtr.mod.screen.WorldMap;
@@ -25,7 +19,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /** Borrows the map mod's live GPU textures and lets it load its own saved regions. */
-@Mod.EventBusSubscriber(modid = Init.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class SharedDashboardMap extends DashboardMapCompat {
 
 	private final Source source;
@@ -38,10 +31,9 @@ public final class SharedDashboardMap extends DashboardMapCompat {
 		this.source = source;
 	}
 
-	@SubscribeEvent
-	public static void setup(FMLClientSetupEvent event) {
-		final boolean journeyMap = ModList.get().isLoaded("journeymap");
-		final boolean xaeroMap = ModList.get().isLoaded("xaeroworldmap");
+	public static void setup() {
+		final boolean journeyMap = dev.architectury.platform.Platform.isModLoaded("journeymap");
+		final boolean xaeroMap = dev.architectury.platform.Platform.isModLoaded("xaeroworldmap");
 		if (journeyMap || xaeroMap) {
 			DashboardMapCompat.factory = () -> {
 				try {

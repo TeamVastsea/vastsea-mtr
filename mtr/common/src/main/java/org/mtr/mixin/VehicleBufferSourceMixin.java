@@ -1,4 +1,4 @@
-package org.mtr.compat.mixin;
+package org.mtr.mixin;
 
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;

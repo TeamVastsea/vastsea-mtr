@@ -14,6 +14,8 @@ loom {
 
 dependencies {
 	modApi "dev.architectury:architectury:9.2.14"
+	// DH API 7.4.0 is supplied by the optional client mod at runtime.
+	compileOnly "maven.modrinth:distanthorizonsapi:ZLWfEcCV"
 	compileOnly("gg.essential:universalcraft-standalone:436") { transitive = false }
 	testImplementation "org.junit.jupiter:junit-jupiter-api:5.+"
 	testImplementation "org.junit.platform:junit-platform-launcher:1.+"

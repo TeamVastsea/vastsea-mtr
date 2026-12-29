@@ -15,6 +15,15 @@ import org.mtr.mod.packet.PacketNetwork;
 import dev.architectury.event.events.client.ClientPlayerEvent;
 import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.event.events.client.ClientGuiEvent;
+import dev.architectury.event.CompoundEventResult;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.level.storage.LevelResource;
+import org.mtr.compat.SharedDashboardMap;
+import org.mtr.core.timetable.EditorServer;
+import org.mtr.mod.packet.PacketTimetable;
+import org.mtr.mod.screen.WorldMap;
 import org.mtr.core.data.Depot;
 import org.mtr.core.data.Platform;
 import org.mtr.core.data.Position;
@@ -91,7 +100,31 @@ public final class InitClient {
 		KeyBindings.init();
 		Init.writeFromClient();
 
+		PacketTimetable.serverHost = () -> {
+			final Minecraft minecraft = Minecraft.getInstance();
+			return minecraft.getSingleplayerServer() != null || minecraft.getCurrentServer() == null ? "localhost" :
+					ServerAddress.parseString(minecraft.getCurrentServer().ip).getHost();
+		};
+		WorldMap.cacheWorldIdentity = () -> {
+			final Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft.getSingleplayerServer() != null) {
+				return "local:" + minecraft.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+			}
+			return minecraft.getCurrentServer() == null ? null : "remote:" + minecraft.getCurrentServer().ip;
+		};
+		ClientGuiEvent.SET_SCREEN.register(screen -> {
+			final Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft.getSingleplayerServer() != null && EditorServer.editorRecentlyActive()
+					&& screen instanceof PauseScreen && screen.getTitle().getContents() instanceof TranslatableContents title
+					&& title.getKey().equals("menu.paused")) {
+				minecraft.getSoundManager().resume();
+				return CompoundEventResult.interruptFalse(null);
+			}
+			return CompoundEventResult.pass();
+		});
+
 		clientSetup.accept(() -> {
+			SharedDashboardMap.setup();
 			RenderTypeRegistry.register(RenderType.cutout(), Blocks.APG_DOOR.get());
 			RenderTypeRegistry.register(RenderType.cutout(), Blocks.APG_GLASS.get());
 			RenderTypeRegistry.register(RenderType.cutout(), Blocks.APG_GLASS_END.get());
