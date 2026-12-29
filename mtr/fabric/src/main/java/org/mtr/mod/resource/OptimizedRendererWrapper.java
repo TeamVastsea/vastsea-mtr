@@ -3,6 +3,7 @@ package org.mtr.mod.resource;
 import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.OptimizedRenderer;
 import org.mtr.mod.data.IGui;
+import org.mtr.mod.render.DistantHorizonsCompat;
 import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjDebugStats;
 import org.mtr.mod.render.VehicleRenderContext;
@@ -24,10 +25,6 @@ public final class OptimizedRendererWrapper implements IGui {
 
 	public void beginReload() {
 		if (optimizedRenderer != null && reloadDepth++ == 0) {
-			if (vehicleRenderer != null) {
-				vehicleRenderer.beginReload();
-				vehicleRenderer.finishReload();
-			}
 			optimizedRenderer.beginReload();
 		}
 	}
@@ -70,8 +67,20 @@ public final class OptimizedRendererWrapper implements IGui {
 	public void prepareVehicleRenderer() {
 		if (optimizedRenderer != null && vehicleRenderer == null) {
 			vehicleRenderer = new OptimizedRenderer();
-			vehicleRenderer.beginReload();
-			vehicleRenderer.finishReload();
+			reloadVehicleRendererShaders();
+		}
+	}
+
+	/** Refresh the independently managed vehicle shaders once per resource reload. */
+	public void reloadVehicleRendererShaders() {
+		if (vehicleRenderer != null) {
+			final DistantHorizonsCompat compat = DistantHorizonsCompat.instance;
+			if (compat == null) {
+				vehicleRenderer.beginReload();
+				vehicleRenderer.finishReload();
+			} else {
+				compat.reloadVehicleRendererShaders(vehicleRenderer);
+			}
 		}
 	}
 

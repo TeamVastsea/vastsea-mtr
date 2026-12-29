@@ -91,6 +91,7 @@ public class CustomResourceLoader {
 		OBJECTS_CACHE.clear();
 		LIFTS.clear();
 		LIFTS_CACHE.clear();
+		OPTIMIZED_RENDERER_WRAPPER.reloadVehicleRendererShaders();
 		GpuObjDebugStats.resetSession();
 		GpuObjModelRegistry.clear();
 		if (GpuObjCompat.isSupported()) {

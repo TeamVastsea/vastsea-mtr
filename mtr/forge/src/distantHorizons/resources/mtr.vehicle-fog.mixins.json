@@ -4,7 +4,7 @@
 	"package": "org.mtr.compat.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"refmap": "mtr.refmap.json",
-	"client": ["VehicleBufferSourceMixin"],
+	"client": ["VehicleBufferSourceMixin", "OptimizedRendererShaderAccessor"],
 	"injectors": {
 		"defaultRequire": 1
 	}

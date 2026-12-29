@@ -40,6 +40,8 @@ import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.Vector3d;
 import org.mtr.mapping.mapper.MinecraftClientHelper;
 import org.mtr.mapping.mapper.GraphicsHolder;
+import org.mtr.mapping.mapper.OptimizedRenderer;
+import org.mtr.compat.mixin.OptimizedRendererShaderAccessor;
 import org.mtr.mod.Init;
 import org.mtr.mod.client.CustomResourceLoader;
 import org.mtr.mod.client.MinecraftClientData;
@@ -167,6 +169,13 @@ public final class DistantHorizonsClient {
 		@Override
 		public boolean shouldDisableVehicleDistanceFog() {
 			return isRenderingEnabled() && getLodDistance() > getVanillaDistance() && VehicleDistanceFog.isOrdinaryDistanceFog();
+		}
+
+		@Override
+		public void reloadVehicleRendererShaders(OptimizedRenderer renderer) {
+			// JCM cancels beginReload and initializes only the primary renderer.
+			// Initialize this independent renderer directly, with balanced GL state.
+			renderer.runWithProtectedState(() -> ((OptimizedRendererShaderAccessor) (Object) renderer).vastsea$getShaderManager().reloadShaders());
 		}
 
 		@Override

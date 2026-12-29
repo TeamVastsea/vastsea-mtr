@@ -4,6 +4,7 @@ import org.mtr.core.data.VehicleCar;
 import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.Screen;
 import org.mtr.mapping.holder.Vector3d;
+import org.mtr.mapping.mapper.OptimizedRenderer;
 import org.mtr.mod.config.Config;
 
 import javax.annotation.Nullable;
@@ -48,6 +49,11 @@ public abstract class DistantHorizonsCompat {
 
 	public boolean shouldDisableVehicleDistanceFog() {
 		return false;
+	}
+
+	public void reloadVehicleRendererShaders(OptimizedRenderer renderer) {
+		renderer.beginReload();
+		renderer.finishReload();
 	}
 
 	public void renderWithoutVehicleDistanceFog(Runnable action) {
