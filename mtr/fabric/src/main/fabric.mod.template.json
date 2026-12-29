@@ -13,6 +13,7 @@
 	},
 	"license": "MIT",
 	"icon": "icon.png",
+	"accessWidener": "mtr.accesswidener",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
@@ -33,7 +34,6 @@
 	],
 	"depends": {
 		"fabric": "*",
-		"architectury": ">=9.2.14 <10",
 		"minecraft": "@minecraft@"
 	}
 }

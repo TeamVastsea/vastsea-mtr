@@ -1,7 +1,6 @@
 pluginManagement {
 	repositories {
 		maven { url = "https://maven.fabricmc.net/" }
-		maven { url = "https://maven.architectury.dev/" }
 		maven { url = "https://maven.minecraftforge.net/" }
 		mavenCentral()
 		gradlePluginPortal()
@@ -12,11 +11,7 @@ plugins {
 	id "org.gradle.toolchains.foojay-resolver-convention" version "+"
 }
 
-include("common")
-["fabric", "forge"].each { platform ->
-	if (file("${platform}/build.gradle").isFile()) {
-		include(platform)
-	}
-}
+include("fabric")
+include("forge")
 
 rootProject.name = "Minecraft-Transit-Railway"
