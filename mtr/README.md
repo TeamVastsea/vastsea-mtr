@@ -55,14 +55,14 @@ Crowdin is a cloud-based platform for translators to contribute to a project. Wi
 
 ### Building
 
-To build the mod, run the following commands in the root directory of the project:
+Build both Minecraft 1.20.1 loaders from the repository root:
 
-```gradle
-gradlew setupFiles -PminecraftVersion="<minecraft version>"
-gradlew build -PminecraftVersion="<minecraft version>"
+```sh
+./gradlew :mtr:common:setupFiles :mtr:fabric:setupFiles :mtr:forge:setupFiles -PminecraftVersion=1.20.1
+./gradlew :mtr:common:test :mtr:fabric:build :mtr:forge:build -PminecraftVersion=1.20.1
 ```
 
-The mod jar file should be generated in the following directory:
+The release JARs are copied to `mtr/build/release/`.
 
 ```
 <root>/build/release/MTR-<fabric|forge>-<mod version>+<minecraft version>.jar
