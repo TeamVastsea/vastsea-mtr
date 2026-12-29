@@ -97,16 +97,18 @@ Token 消耗会集中在设计规则、理解复杂调用、修复编译和判�
 
 截至 2026-12-29，Minecraft 1.20.1 的 Architectury common、Forge 和 Fabric 模块已完成主要迁移。共享屏幕、输入控件、地图组件和渲染管线使用 Minecraft 原生类型；Forge 与 Fabric 各自通过 Architectury Loom 打包。Minecraft-Mappings JAR 和源码引用已移除，模拟核心的兼容类由独立 Java 17 任务编译后打入两个平台包。
 
-Fabric Loader 0.20.1 客户端已加载测试单人存档，打开原生配置界面和线路仪表盘，并正常保存退出。Forge 客户端也完成相同流程，另外在装有 Distant Horizons 3.4.2-dev、Xaero's Minimap 26.4.2 和 Xaero's World Map 1.45.0 的本地测试配置中启动并完成世界保存。Fabric 保留公共 GUI、车辆、轨道与仪表盘地图渲染；Distant Horizons 和第三方地图模组集成只在 Forge 提供。
+Fabric Loader 0.20.1 客户端已加载测试单人存档，打开原生配置界面和线路仪表盘，并正常保存退出。Forge 客户端也完成相同流程，另外在装有 Distant Horizons 3.4.2-dev、Xaero's Minimap 26.4.2 和 Xaero's World Map 1.45.0 的本地测试配置中启动并完成世界保存。Fabric 保留公共 GUI、车辆、轨道与仪表盘地图渲染。第三方地图模组接入、地图磁盘缓存的世界标识和网页时刻表编辑期间的防自动暂停逻辑已迁入 common，两端共用初始化。Fabric 的 Xaero / JourneyMap 联动和本次共享后的运行行为仍需游戏内验证。
 
 六平台 meshoptimizer 原生库打包由发布工作流检查，常规本机构建只打入当前平台资源。CI 同时生成 Forge 和 Fabric 发布 JAR。
+
+本次 common 收敛已执行 `./gradlew --offline :mtr:common:test :mtr:fabric:build :mtr:forge:build`，21 项测试通过。双端发布 JAR 已检查共享集成类、车辆缓冲 Mixin refmap、平台元数据和 macOS arm64 原生库资源。DH API 保持 compileOnly，发布包及内嵌依赖中均无旧 Mapping 类、临时 MigrationSmokeProbe 或随包 DH API。Fabric 包未包含 Forge 事件适配类。
 
 ## 关键风险与验收
 
 - **附属模组 ABI**：JCM 及其他扩展可能依赖旧 `org.mtr.mapping` 类型、公开方法签名和 Mixin 目标。迁移后的 JAR 已移除这些包装类，现有附属模组二进制兼容性尚未验证，需要按具体附属模组单独确认。
 - **存档与联机**：保留现有注册 ID、NBT 字段、资源包格式、配置文件、时刻表 JSON。测试旧存档备份的加载、修改、保存与重启。尽可能维持原网络协议并验证 packet ID、编码、接收线程和权限检查。若无法兼容旧客户端，明确版本协商和升级要求。
 - **客户端与服务端**：确保专用服务端不会加载客户端渲染类型。客户端模型、按键、HUD、屏幕、资源重载、渲染回调和 Shader 需单独验证。
-- **平台特有功能**：Distant Horizons 和 Xaero 地图集成在 Forge 运行时做过实测。Fabric 已实测启动与公共 GUI/渲染，未承诺 DH 或第三方地图模组集成。六种 OS/CPU 原生库由发布 CI 检查，本地双端构建不能替代该矩阵。
+- **可选模组集成**的公共部分已迁入 common，包含 Distant Horizons 的车辆/轨道 LOD、原生 GL 绘制和距离雾实现，复用现有的车辆缓冲 Mixin。Forge 保留客户端初始化、帧开始和 AFTER_PARTICLES 渲染事件适配。Fabric 暂未提供 DH 事件适配，DH 集成仍只在 Forge 启用。Xaero / JourneyMap 接入通过 common 中的反射实现共享，Forge 既有运行记录覆盖 DH 与 Xaero，Fabric 地图模组联动尚未实测。六种 OS/CPU 原生库由发布 CI 检查，本地双端构建不能替代该矩阵。
 - **性能和资源泄漏**：以当前版本为基线，对列车和铁路密集场景测 FPS、帧时间、服务器 TPS/MSPT、实例渲染、远景 LOD、内存及频繁资源重载。确保 GPU 缓冲和 JNI 生命周期保持正确。
 - **发布构建**：双端执行干净构建，验证 mixin refmap、平台元数据、依赖、Java class 版本和重映射产物。独立核心测试命令仍可使用；CI 为两个加载器分别构建、验证和上传。
 - **运行矩阵**：Fabric 和 Forge 客户端均已在单人世界中实测。专用服务端、同端多人联机及跨加载器联机尚未实测。跨加载器连接依赖注册、握手及网络协议兼容，需要单独验证。
