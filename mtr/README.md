@@ -62,6 +62,10 @@ Build both Minecraft 1.20.1 loaders from the repository root:
 ./gradlew :mtr:common:test :mtr:fabric:build :mtr:forge:build -PminecraftVersion=1.20.1
 ```
 
+Each loader module is included when its `build.gradle` exists. For a single-loader checkout, keep `common` and the desired loader directory, then run that loader's `setupFiles` and `build` tasks together with `:mtr:common:test`.
+
+Shared development-tool versions are managed in `mtr/build.gradle`. Architectury's development transformer uses the pinned Fabric Loader version for both Forge and Fabric development launches.
+
 The release JARs are copied to `mtr/build/release/`.
 
 ```

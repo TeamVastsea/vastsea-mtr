@@ -13,7 +13,10 @@ plugins {
 }
 
 include("common")
-include("fabric")
-include("forge")
+["fabric", "forge"].each { platform ->
+	if (file("${platform}/build.gradle").isFile()) {
+		include(platform)
+	}
+}
 
 rootProject.name = "Minecraft-Transit-Railway"

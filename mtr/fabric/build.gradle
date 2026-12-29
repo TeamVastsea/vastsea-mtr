@@ -21,7 +21,7 @@ dependencies {
 	common(project(path: ":common", configuration: "namedElements")) { transitive false }
 	shadowCommon(project(path: ":common", configuration: "transformProductionFabric")) { transitive false }
 	modImplementation "dev.architectury:architectury-fabric:${architecturyApiVersion}"
-	modImplementation "net.fabricmc:fabric-loader:0.20.1"
+	modImplementation "net.fabricmc:fabric-loader:${rootProject.fabricLoaderVersion}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:0.92.13+1.20.1"
 	modApi("com.terraformersmc:modmenu:7.2.2") { exclude group: "net.fabricmc", module: "fabric-loader" }
 	modImplementation("gg.essential:universalcraft-${universalCraftMinecraftVersion}-fabric:436") { transitive = false }

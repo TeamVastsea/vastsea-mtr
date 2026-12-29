@@ -4,7 +4,7 @@ import org.apache.tools.ant.filters.ReplaceTokens
 version = rootProject.version
 
 architectury {
-	common("fabric", "forge")
+	common(*rootProject.subprojects.findAll { it.name != "common" }.collect { it.name })
 }
 
 loom {
