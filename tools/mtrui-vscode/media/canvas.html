@@ -1,0 +1,68 @@
+<header class="toolbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Display canvas</span></div>
+    <div class="tools">
+        <button id="toggle-layers" class="icon" title="Toggle artboards" aria-label="Toggle artboards">☷</button>
+        <button id="add" class="primary" title="New artboard (A)"><span aria-hidden="true">＋</span> <span>Artboard</span></button>
+        <span class="divider"></span>
+        <button id="select-tool" class="icon tool active" title="Select (V)" aria-label="Select tool">↖</button>
+        <button id="pan-tool" class="icon tool" title="Pan (H or Space)" aria-label="Pan tool"><span class="hand-icon" aria-hidden="true"></span></button>
+        <button id="fit" title="Fit all artboards (F)">Fit</button>
+    </div>
+    <div class="tools end">
+        <button id="refresh" class="icon" title="Refresh previews" aria-label="Refresh previews">↻</button>
+        <button id="toggle-inspector" class="icon" title="Toggle properties" aria-label="Toggle properties">◫</button>
+    </div>
+</header>
+<div class="workbench">
+    <aside id="layers" class="layers" aria-label="Artboards">
+        <div class="section-title"><h2>Artboards <span id="count">0</span></h2><button id="add-layer" class="icon small" aria-label="New artboard" title="New artboard">＋</button></div>
+        <div id="board-list" class="board-list"></div>
+        <div class="layer-foot"><span class="live-dot"></span><span>Live source</span></div>
+    </aside>
+    <main id="viewport" class="viewport" tabindex="0" aria-label="Artboard canvas">
+        <div id="world" class="world"></div>
+        <div id="empty" class="empty" hidden><span class="empty-icon">▱</span><h2>Start with an artboard</h2><p>Add a display to preview its page and state.</p><button id="empty-add" class="primary">＋ New artboard</button></div>
+        <div class="canvas-hint">Space + drag to pan <span>•</span> Scroll to zoom</div>
+    </main>
+    <aside id="inspector" class="inspector" aria-label="Artboard properties">
+        <div class="section-title"><h2>Properties</h2><button id="close-inspector" class="icon small" aria-label="Hide properties" title="Hide properties">×</button></div>
+        <div id="no-selection" class="no-selection"><p>Select an artboard to edit its display properties.</p></div>
+        <div id="properties" hidden>
+            <section class="property-section">
+                <div class="section-heading"><span>Artboard</span><button id="duplicate" class="icon small" title="Duplicate (Ctrl/Cmd+D)" aria-label="Duplicate artboard">⧉</button><button id="delete" class="icon small danger" title="Delete artboard" aria-label="Delete artboard">⌫</button></div>
+                <label for="name">Name</label><input id="name" data-field="name" type="text" maxlength="120">
+                <div class="field-grid">
+                    <label for="x">X <input id="x" data-field="x" type="number" step="1"></label>
+                    <label for="y">Y <input id="y" data-field="y" type="number" step="1"></label>
+                    <label for="width">Width <input id="width" data-field="width" type="number" min="1" max="4096" step="1"></label>
+                    <label for="height">Height <input id="height" data-field="height" type="number" min="1" max="4096" step="1"></label>
+                </div>
+                <div class="unit">Canvas coordinates and display pixels</div>
+            </section>
+            <section class="property-section">
+                <div class="section-heading">Content</div>
+                <label for="entry">Page resource</label>
+                <div class="input-action"><input id="entry" data-field="entry" type="text" placeholder="namespace:ui/screen.mtrui" spellcheck="false"><button id="choose-entry" title="Choose page" aria-label="Choose page">…</button></div>
+                <button id="open-source" class="text-button">Open source file ↗</button>
+                <label for="snapshotPath">Snapshot JSON</label>
+                <div class="input-action"><input id="snapshotPath" data-field="snapshotPath" type="text" placeholder="Built-in demo" spellcheck="false"><button id="choose-snapshot" title="Choose snapshot" aria-label="Choose snapshot">…</button></div>
+                <label for="scenario">Train state</label>
+                <select id="scenario" data-field="scenario">
+                    <option value="snapshot">From snapshot</option><option value="moving">In service</option><option value="arrived">At station</option><option value="left">Left doors open</option><option value="right">Right doors open</option><option value="both">Both doors open</option>
+                </select>
+            </section>
+            <section class="property-section timeline">
+                <div class="section-heading"><span>Playback</span><span id="time-display">0.0 s</span></div>
+                <input id="time" type="range" min="0" max="120" step="0.1" value="0" aria-label="Preview time">
+                <div class="ticks"><span>0 s</span><span>60 s</span><span>120 s</span></div>
+                <div class="playback-actions"><button id="reset-time" class="icon" aria-label="Reset time" title="Reset time">↶</button><button id="play" class="play-button">▶ Play</button></div>
+            </section>
+            <div id="board-status" class="board-status" role="status"></div>
+        </div>
+    </aside>
+</div>
+<footer class="statusbar">
+    <span id="selection-status">No artboard selected</span>
+    <span id="render-status" aria-live="polite"></span>
+    <div class="zoom-tools"><button id="zoom-out" class="icon small" title="Zoom out" aria-label="Zoom out">−</button><button id="zoom-value" title="Set actual size">100%</button><button id="zoom-in" class="icon small" title="Zoom in" aria-label="Zoom in">＋</button></div>
+</footer>

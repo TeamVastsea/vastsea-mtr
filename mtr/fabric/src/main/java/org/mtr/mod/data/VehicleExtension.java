@@ -324,6 +324,10 @@ public class VehicleExtension extends Vehicle implements Utilities {
 		return speed;
 	}
 
+	public double getRailProgress() {
+		return railProgress;
+	}
+
 	public boolean isVehiclePastSafeStoppingDistance() {
 		return speed > 0 && railProgress + 0.5 * speed * speed / vehicleExtraData.getDeceleration() * POWER_LEVEL_RATIO >= vehicleExtraData.getStoppingPoint();
 	}

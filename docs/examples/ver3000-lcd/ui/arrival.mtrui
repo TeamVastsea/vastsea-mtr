@@ -1,0 +1,42 @@
+<UI params="route: Route, stationName: String, en: Boolean, lang: Int, transfers: List<Interchange>, time: Long">
+    <Import name="Text" source="./text.mtrui" />
+    <Let name="endpoint" value={route.nextIndex == 0 || route.nextIndex == route.stationCount - 1} />
+    <Let name="transferPages" value={math.greatest(1,(transfers.size()+2)/3)} />
+    <Let name="exitPages" value={math.greatest(1,(route.exits.size()+3)/4)} />
+    <Rect color="#f2f4f7" />
+    <Rect position={[65,-18,30,endpoint ? 147 : 228]} radius="15" color={route.color} />
+    <Rect position="54 70 52 52" radius="26" color={route.color} />
+    <Rect position="62 78 36 36" radius="18" color="white" />
+    <Text position="140 64" text={en ? 'This station' : '本站'} en={en} bold={false} px={24} color="#65706a" align="left" limit={0} />
+    <Text position="140 126" text={stationName} en={en} bold={true} px={56} color="#18221c" align="left" limit={460} />
+    <Rect position="632 25 1 141" color="#d9deda" />
+    <Text position="658 42" text={en ? 'Interchange' : '换乘信息'} en={en} bold={false} px={23} color="#65706a" align="left" limit={0} />
+    <For each="transfer" index="i" of={transfers}>
+        <If test={i / 3 == time / 10 % transferPages}>
+            <Group position={[658,57 + i % 3 * 39]}>
+                <Rect size="29 29" color={transfer.color} />
+                <Text position="14 23" text={transfer.name.description != null && transfer.name.description != '' ? transfer.name.description : '?'} en={true} bold={false} px={23} color="white" align="center" limit={25} />
+                <Text position="40 23" text={transfer.name.variants.size() > lang ? transfer.name.variants[lang] : transfer.name.variants[0]} en={en} bold={false} px={24} color="#18221c" align="left" limit={209} />
+            </Group>
+        </If>
+    </For>
+    <If test={transfers.size() == 0}>
+        <Text position="658 84" text={en ? 'No interchange' : '本站无换乘线路'} en={en} bold={false} px={22} color="#65706a" align="left" limit={0} />
+    </If>
+    <Rect position="930 25 1 141" color="#d9deda" />
+    <Text position="956 42" text={en ? 'Exit information' : '出口信息'} en={en} bold={false} px={23} color="#65706a" align="left" limit={0} />
+    <For each="exit" index="i" of={route.exits}>
+        <If test={i / 4 == time / 10 % exitPages}>
+            <Group position={[956,55 + i % 4 * 32]}>
+                <Rect size="40 26" color="#333333" />
+                <Text position="20 21" text={exit.name.variants.size() > lang ? exit.name.variants[lang] : exit.name.variants[0]} en={en} bold={false} px={21} color="white" align="center" limit={34} />
+                <Text position="51 22" text={exit.destinations.map(d,d.variants.size() > lang ? d.variants[lang] : d.variants[0]).join(en ? ', ' : '、')} en={en} bold={false} px={22} color="#18221c" align="left" limit={325} />
+            </Group>
+        </If>
+    </For>
+    <If test={route.exits.size() == 0}>
+        <Text position="956 84" text={en ? 'No exit information' : '暂无出口信息'} en={en} bold={false} px={22} color="#65706a" align="left" limit={0} />
+    </If>
+    <Rect position="0 192" size="1363 48" color="#333333" />
+    <Text position="681 225" text={en ? 'Please mind the platform gap' : '请小心月台空隙'} en={en} bold={false} px={27} color="white" align="center" limit={1250} />
+</UI>

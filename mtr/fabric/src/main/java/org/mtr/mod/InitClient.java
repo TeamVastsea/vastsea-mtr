@@ -39,6 +39,7 @@ import org.mtr.mod.servlet.ResourcePackCreatorOperationServlet;
 import org.mtr.mod.servlet.ResourcePackCreatorUploadServlet;
 import org.mtr.mod.sound.LoopingSoundInstance;
 import org.mtr.mod.sound.ScheduledSound;
+import org.mtr.mod.ui.VehicleUiSystem;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
@@ -406,6 +407,7 @@ public final class InitClient {
 			}
 			serverPort = 0;
 			GpuObjDebugStats.handleClientDisconnect();
+			VehicleUiSystem.clearWorld();
 		});
 
 		REGISTRY_CLIENT.eventRegistryClient.registerStartClientTick(() -> {

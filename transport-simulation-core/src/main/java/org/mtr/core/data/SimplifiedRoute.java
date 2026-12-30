@@ -72,7 +72,7 @@ public final class SimplifiedRoute extends SimplifiedRouteSchema implements Comp
 	private static void addInterchangeRoutes(int thisColor, Int2ObjectAVLTreeMap<InterchangeRouteNamesForColor> interchangeRoutes, ObjectAVLTreeSet<Route> routes) {
 		routes.forEach(interchangeRoute -> {
 			if (!interchangeRoute.getHidden() && interchangeRoute.getColor() != thisColor) {
-				interchangeRoutes.computeIfAbsent(interchangeRoute.getColor(), key -> new InterchangeRouteNamesForColor(interchangeRoute.getColor())).addRouteName(interchangeRoute.getName().split("\\|\\|")[0]);
+				interchangeRoutes.computeIfAbsent(interchangeRoute.getColor(), key -> new InterchangeRouteNamesForColor(interchangeRoute.getColor())).addRouteName(String.format("%s||%s", interchangeRoute.getName().split("\\|\\|")[0], interchangeRoute.getRouteNumber()));
 			}
 		});
 	}

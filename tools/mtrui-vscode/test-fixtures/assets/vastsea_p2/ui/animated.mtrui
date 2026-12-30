@@ -1,0 +1,6 @@
+<UI params="clock: Clock">
+    <Rect color="#18232a" />
+    <Rect position="0 85" size="1363 50" color="#314852" />
+    <Rect position={[20 + clock.millis / 34 % 1100, 95, 85, 30]} color="#32d68a" radius="5" />
+    <String position="2044 128" align="center" fontSize="42" color="white">Partial upload test</String>
+   </UI>

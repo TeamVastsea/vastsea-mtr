@@ -1,0 +1,54 @@
+<UI params="route: Route, stations: List<Station>, status: Status, clock: Clock, reverse: Boolean, left: Boolean">
+    <Import name="Text" source="./text.mtrui" />
+    <Import name="Map" source="./map.mtrui" />
+    <Import name="Arrival" source="./arrival.mtrui" />
+    <Import name="Transfers" source="./transfers.mtrui" />
+    <Let name="phase" value={clock.seconds % (stations.size() >= 5 ? 30 : 20)} />
+    <Let name="stopPhase" value={status.stationMillis / 1000 % 20} />
+    <Let name="arrival" value={status.atStation && stopPhase < 10} />
+    <Let name="small" value={!status.atStation && phase >= 20} />
+    <Let name="en" value={status.atStation ? stopPhase % 10 >= 5 : (phase >= 10 && phase < 20 || phase >= 25)} />
+    <Let name="lang" value={en ? 1 : 0} />
+    <Let name="line" value={route.name.variants.size() > lang ? route.name.variants[lang] : route.name.variants[0]} />
+    <Let name="terminalName" value={stations.size() > 0 ? stations[stations.size()-1].name : route.terminal} />
+    <Let name="terminal" value={terminalName.variants.size() > lang ? terminalName.variants[lang] : terminalName.variants[0]} />
+    <Let name="station" value={status.atStation ? route.currentStation : route.nextStation} />
+    <Let name="stationName" value={station.variants.size() > lang ? station.variants[lang] : station.variants[0]} />
+    <Let name="nextName" value={route.nextIndex >= 0 && route.nextIndex < stations.size() ? stations[route.nextIndex].name : route.nextStation} />
+    <Let name="nextStationName" value={nextName.variants.size() > lang ? nextName.variants[lang] : nextName.variants[0]} />
+    <Let name="transfers" value={route.nextIndex >= 0 && route.nextIndex < stations.size() ? stations[route.nextIndex].interchanges : route.interchanges} />
+    <Clip size="1363 240">
+        <If test={arrival}>
+            <Arrival route={route} stationName={stationName} en={en} lang={lang} transfers={transfers} time={clock.seconds} />
+        </If>
+        <If test={!arrival}>
+            <Map position="300 0" size="1063 240" route={route} stations={stations} en={en} small={small} reverse={reverse} arrived={status.atStation} time={clock.seconds} hasTransfers={transfers.size() > 0} />
+            <Rect size="300 240" color="#333333" />
+            <If test={stations.size() > 0}>
+                <Rect position="16 11 6 26" color={route.color} />
+                <Text position="34 32" text={line} px={22} en={en} bold={false} color="white" align="left" limit={246} />
+                <If test={!small}>
+                    <Text position="20 94" text={en ? 'Towards' : '开往'} px={22} en={en} bold={false} color="#b9c2bb" align="left" limit={0} />
+                    <Text position="20 135" text={terminal} px={36} en={en} bold={false} color="white" align="left" limit={260} />
+                    <If test={route.nextIndex >= 0 && route.nextIndex < stations.size()}>
+                        <Text position="20 179" text={en ? 'Next station' : '下一站'} px={22} en={en} bold={false} color="#b9c2bb" align="left" limit={0} />
+                        <Text position="20 223" text={nextStationName} px={36} en={en} bold={false} color="white" align="left" limit={260} />
+                    </If>
+                </If>
+                <If test={small}>
+                    <Text position="20 122" text={en ? 'Next:' : '下一站'} px={22} en={en} bold={false} color="#b9c2bb" align="left" limit={0} />
+                    <Text position="20 163" text={stationName} px={36} en={en} bold={false} color="white" align="left" limit={260} />
+                    <If test={route.nextIndex >= 0 && route.nextIndex < stations.size()}>
+                        <Text position="20 223" text={route.nextIndex < route.etas.size() && route.etas[route.nextIndex] != null ? string(route.etas[route.nextIndex]) : '–'} px={46} en={en} bold={false} color="white" align="left" limit={0} />
+                        <Text position="115 222" text={en ? 'min · estimated' : '分钟 · 预计到达'} px={22} en={en} bold={false} color="#b9c2bb" align="left" limit={165} />
+                    </If>
+                    <If test={transfers.size() > 0}>
+                        <Text position="360 48" text={en ? 'Interchange' : '换乘线路'} px={22} en={en} bold={false} color="#65706a" align="left" limit={0} />
+                        <Rect position="468 24 2 32" color="#d9deda" />
+                        <Transfers position="490 16" routes={transfers} en={en} lang={lang} />
+                    </If>
+                </If>
+            </If>
+        </If>
+    </Clip>
+</UI>

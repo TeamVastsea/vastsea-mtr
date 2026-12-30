@@ -14,6 +14,7 @@ subprojects {
 
 	configurations {
 		shadowImplementation
+		vehicleUiRuntime
 		implementation.extendsFrom shadowImplementation
 	}
 
@@ -24,9 +25,30 @@ subprojects {
 		shadowImplementation "org.mtr:Transport-Simulation-Core:0.0.1"
 		shadowImplementation "com.logisticscraft:occlusionculling:+"
 		shadowImplementation "gg.essential:elementa:714"
+		vehicleUiRuntime "dev.cel:cel:0.16.0"
 		// Production uses the Kotlin runtime already relocated in Shadow-Libraries-net.
 		implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.22"
 		compileOnly "com.google.code.findbugs:jsr305:+"
+	}
+
+	// CEL requires ANTLR 4.13, while Forge's bootstrap uses an older ANTLR.
+	// Relocate the complete UI runtime before compiling the mod so development
+	// runs and packaged jars use the same isolated dependency namespace.
+	final uiRuntimeJar = tasks.register("shadowVehicleUiRuntime", com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+		archiveClassifier.set("vehicle-ui-runtime")
+		destinationDirectory.set(layout.buildDirectory.dir("generated/vehicleUiRuntime"))
+		configurations = [project.configurations.vehicleUiRuntime]
+		includeEmptyDirs = false
+		exclude "module-info.class", "META-INF/versions/**/module-info.class", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA"
+		mergeServiceFiles()
+		["dev.cel", "cel.parser", "com.google.protobuf", "com.google.common", "com.google.thirdparty",
+		 "com.google.re2j", "org.antlr.v4", "org.yaml.snakeyaml", "com.google.errorprone", "com.google.j2objc",
+		 "org.checkerframework", "org.jspecify"].each { prefix ->
+			relocate prefix, "org.mtr.libraries.ui.$prefix"
+		}
+	}
+	dependencies {
+		shadowImplementation files(uiRuntimeJar.flatMap { it.archiveFile })
 	}
 
 	repositories {
@@ -35,6 +57,11 @@ subprojects {
 			content {
 				includeGroup "org.jetbrains.kotlin"
 				includeGroup "org.jetbrains"
+				includeGroup "dev.cel"
+				includeGroupByRegex "com[.]google[.].*"
+				includeGroup "org.antlr"
+				includeGroup "org.jspecify"
+				includeGroup "org.yaml"
 			}
 		}
 		maven {
@@ -55,6 +82,7 @@ subprojects {
             "org/mtr/core/data/Client",
             "org/mtr/core/data/Data",
             "org/mtr/core/data/Siding",
+            "org/mtr/core/data/SimplifiedRoute",
             "org/mtr/core/data/Vehicle",
             "org/mtr/core/data/VehicleExtraData",
             "org/mtr/core/operation/ArrivalsRequest",

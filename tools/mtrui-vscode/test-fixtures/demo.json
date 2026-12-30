@@ -1,0 +1,266 @@
+{
+  "route": {
+    "id": 1,
+    "name": {
+      "raw": "一号线|Line 1",
+      "variants": [
+        "一号线",
+        "Line 1"
+      ],
+      "description": null
+    },
+    "terminal": {
+      "raw": "机场|Airport",
+      "variants": [
+        "机场",
+        "Airport"
+      ],
+      "description": null
+    },
+    "currentStation": {
+      "raw": "中央|Central",
+      "variants": [
+        "中央",
+        "Central"
+      ],
+      "description": null
+    },
+    "nextStation": {
+      "raw": "科技园|Technology Park",
+      "variants": [
+        "科技园",
+        "Technology Park"
+      ],
+      "description": null
+    },
+    "color": "#24845d",
+    "stationCount": 8,
+    "nextIndex": 3,
+    "interchanges": [
+      {
+        "name": {
+          "raw": "环线|Circle||ZY",
+          "variants": [
+            "环线",
+            "Circle"
+          ],
+          "description": "ZY"
+        },
+        "color": "#d68d19",
+        "station": {
+          "raw": "中央|Central",
+          "variants": [
+            "中央",
+            "Central"
+          ],
+          "description": null
+        }
+      }
+    ],
+    "etas": [
+      null,
+      null,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "exits": [
+      {
+        "name": {
+          "raw": "A",
+          "variants": [
+            "A"
+          ],
+          "description": null
+        },
+        "destinations": [
+          {
+            "raw": "市政中心|City Hall",
+            "variants": [
+              "市政中心",
+              "City Hall"
+            ],
+            "description": null
+          }
+        ]
+      }
+    ]
+  },
+  "stations": [
+    {
+      "id": 1,
+      "name": {
+        "raw": "西广场|West Plaza",
+        "variants": [
+          "西广场",
+          "West Plaza"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    },
+    {
+      "id": 2,
+      "name": {
+        "raw": "公园|Park",
+        "variants": [
+          "公园",
+          "Park"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    },
+    {
+      "id": 3,
+      "name": {
+        "raw": "中央|Central",
+        "variants": [
+          "中央",
+          "Central"
+        ],
+        "description": null
+      },
+      "interchanges": [
+        {
+          "name": {
+            "raw": "环线|Circle||ZY",
+            "variants": [
+              "环线",
+              "Circle"
+            ],
+            "description": "ZY"
+          },
+          "color": "#d68d19",
+          "station": {
+            "raw": "中央|Central",
+            "variants": [
+              "中央",
+              "Central"
+            ],
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": {
+        "raw": "科技园|Technology Park",
+        "variants": [
+          "科技园",
+          "Technology Park"
+        ],
+        "description": null
+      },
+      "interchanges": [
+        {
+          "name": {
+            "raw": "环线|Circle||ZY",
+            "variants": [
+              "环线",
+              "Circle"
+            ],
+            "description": "ZY"
+          },
+          "color": "#d68d19",
+          "station": {
+            "raw": "中央|Central",
+            "variants": [
+              "中央",
+              "Central"
+            ],
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": {
+        "raw": "体育馆|Stadium",
+        "variants": [
+          "体育馆",
+          "Stadium"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    },
+    {
+      "id": 6,
+      "name": {
+        "raw": "图书馆|Library",
+        "variants": [
+          "图书馆",
+          "Library"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    },
+    {
+      "id": 7,
+      "name": {
+        "raw": "大学城|University",
+        "variants": [
+          "大学城",
+          "University"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    },
+    {
+      "id": 8,
+      "name": {
+        "raw": "机场|Airport",
+        "variants": [
+          "机场",
+          "Airport"
+        ],
+        "description": null
+      },
+      "interchanges": []
+    }
+  ],
+  "status": {
+    "atStation": false,
+    "doorsOpen": false,
+    "doorLeftOpen": false,
+    "doorRightOpen": false,
+    "speed": 1.0,
+    "direction": 1,
+    "onRoute": true,
+    "stationMillis": 0
+  },
+  "clock": {
+    "seconds": 0,
+    "millis": 0
+  },
+  "car": {
+    "index": 0,
+    "count": 8,
+    "reversed": false
+  },
+  "vehicle": {
+    "status": {
+      "atStation": false,
+      "doorsOpen": false,
+      "doorLeftOpen": false,
+      "doorRightOpen": false,
+      "speed": 1.0,
+      "direction": 1,
+      "onRoute": true,
+      "stationMillis": 0
+    },
+    "car": {
+      "index": 0,
+      "count": 8,
+      "reversed": false
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "MTR UI",
+  "scopeName": "text.mtrui",
+  "patterns": [{"include": "#comment"}, {"include": "#tag"}, {"include": "#expression"}],
+  "repository": {
+    "comment": {"name": "comment.block.mtrui", "begin": "<!--", "end": "-->"},
+    "tag": {
+      "name": "meta.tag.mtrui",
+      "begin": "(</?)([A-Z][A-Za-z0-9_]*)",
+      "beginCaptures": {"1": {"name": "punctuation.definition.tag.begin.mtrui"}, "2": {"name": "entity.name.tag.mtrui"}},
+      "end": "(/?>)",
+      "endCaptures": {"1": {"name": "punctuation.definition.tag.end.mtrui"}},
+      "patterns": [
+        {"match": "[a-zA-Z_][a-zA-Z0-9_]*(?=\\s*=)", "name": "entity.other.attribute-name.mtrui"},
+        {"match": "=", "name": "keyword.operator.assignment.mtrui"},
+        {"begin": "\"", "end": "\"", "name": "string.quoted.double.mtrui"},
+        {"begin": "'", "end": "'", "name": "string.quoted.single.mtrui"},
+        {"include": "#expression"}
+      ]
+    },
+    "expression": {
+      "name": "meta.embedded.expression.cel",
+      "begin": "\\{", "end": "\\}",
+      "beginCaptures": {"0": {"name": "punctuation.section.embedded.begin.cel"}},
+      "endCaptures": {"0": {"name": "punctuation.section.embedded.end.cel"}},
+      "patterns": [
+        {"include": "#expression"},
+        {"begin": "\"", "end": "\"", "name": "string.quoted.double.cel", "patterns": [{"match": "\\\\.", "name": "constant.character.escape.cel"}]},
+        {"begin": "'", "end": "'", "name": "string.quoted.single.cel", "patterns": [{"match": "\\\\.", "name": "constant.character.escape.cel"}]},
+        {"match": "\\b(?:true|false|null)\\b", "name": "constant.language.cel"},
+        {"match": "\\b(?:0[xX][\\da-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)[uU]?\\b", "name": "constant.numeric.cel"},
+        {"match": "\\b(?:in|has)\\b|&&|\\|\\||==|!=|<=|>=|[+*/%?!=<>:-]", "name": "keyword.operator.cel"},
+        {"match": "[a-zA-Z_][a-zA-Z0-9_]*(?=\\s*\\()", "name": "entity.name.function.cel"},
+        {"match": "[a-zA-Z_][a-zA-Z0-9_]*", "name": "variable.other.cel"}
+      ]
+    }
+  }
+}

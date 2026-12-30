@@ -19,6 +19,7 @@ import org.mtr.mod.data.ArrivalsCacheClient;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.entity.EntityRendering;
 import org.mtr.mod.generated.lang.TranslationProvider;
+import org.mtr.mod.ui.VehicleUiSystem;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -105,6 +106,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 			lastRenderedMillis = InitClient.getGameMillis();
 			WORKER_THREAD.start();
 			DynamicTextureCache.instance.tick();
+			VehicleUiSystem.tick();
 			// Tick the riding cool down (dismount player if they are no longer riding a vehicle) and store the player offset cache
 			VehicleRidingMovement.tick();
 			ArrivalsCacheClient.INSTANCE.tick();

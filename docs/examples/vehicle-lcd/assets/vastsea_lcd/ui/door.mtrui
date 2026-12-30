@@ -1,0 +1,42 @@
+<UI params="route: Route, status: Status, stations: List<Station>, clock: Clock">
+    <Import name="Stop" source="./stop.mtrui" />
+    <Let name="next" value={status.atStation ? route.currentStation : route.nextStation} />
+    <Let name="lang" value={clock.seconds % 8 >= 4 ? 1 : 0} />
+    <Let name="title" value={next.variants.size() > lang ? next.variants[lang] : next.variants[0]} />
+    <Let name="line" value={route.name.variants.size() > lang ? route.name.variants[lang] : route.name.variants[0]} />
+    <Let name="terminal" value={route.terminal.variants.size() > lang ? route.terminal.variants[lang] : route.terminal.variants[0]} />
+    <Rect color="#f8fafc" />
+    <Rect size="1200 12" color={route.color} />
+    <Rect position="0 12" size="1200 36" color="#142b3d" />
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="24 39" fontSize="25" color="white">{line}</String>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="1176 39" fontSize="25" align="right" color="white">{terminal}</String>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="24 82" fontSize="22" color="#526575">{status.atStation ? (lang == 0 ? '本站' : 'This station') : (lang == 0 ? '下一站' : 'Next station')}</String>
+    <Clip position="22 87" size="866 70">
+        <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position={[title.size() > 18 ? -(clock.millis / 30 % 760) : 0, 54]} fontSize="58" color="#142b3d">{title}</String>
+    </Clip>
+    <If test={status.doorsOpen}>
+        <Rect position="910 60" size="266 90" color={clock.millis / 500 % 2 == 0 ? '#d6efdf' : '#e9f6ee'} />
+        <Image source="mtr:textures/block/sign/arrow.png" position="927 80" size="40 40" />
+        <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="1160 100" align="right" fontSize="24" color="#1c6440">{status.doorLeftOpen ? 'LEFT' : ''} {status.doorRightOpen ? 'RIGHT' : ''}</String>
+        <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="1160 129" align="right" fontSize="19" color="#1c6440">{lang == 0 ? '車門開啟' : 'Doors open'}</String>
+    </If>
+    <Rect position="26 171" size="1148 4" color="#d3dbe1" />
+    <Let name="start" value={route.nextIndex > 3 ? route.nextIndex - 3 : 0} />
+    <Row position="24 188" size="1152 75" itemSize="140" gap="4">
+        <For each="station" index="i" of={stations}>
+            <If test={i >= start && i < start + 8}>
+                <Stop name={station.name.variants.size() > lang ? station.name.variants[lang] : station.name.variants[0]} selected={i == route.nextIndex} passed={i < route.nextIndex} color={route.color} />
+            </If>
+        </For>
+    </Row>
+    <Row position="26 266" size="1148 28" itemSize="156" gap="4">
+        <For each="transfer" index="i" of={route.interchanges}>
+            <If test={i < 7}>
+                <Group>
+                    <Rect color={transfer.color} />
+                    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" position="78 20" fontSize="17" color="white" align="center">{transfer.name.variants.size() > lang ? transfer.name.variants[lang] : transfer.name.variants[0]}</String>
+                </Group>
+            </If>
+        </For>
+    </Row>
+</UI>
