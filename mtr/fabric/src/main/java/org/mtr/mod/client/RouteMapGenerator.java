@@ -489,7 +489,7 @@ public class RouteMapGenerator implements IGui {
 							simplifiedRoutePlatform.forEach((color, interchangeRouteNamesForColor) -> {
 								if (!colors.contains(color)) {
 									interchangeColors.add(color);
-									interchangeRouteNamesForColor.forEach(interchangeNames::add);
+									interchangeRouteNamesForColor.forEach(name -> interchangeNames.add(name.split("\\|\\|", 2)[0]));
 								}
 							});
 							Data.put(stationPositionsGrouped, key, new StationPositionGrouped(stationPosition, stationIndex - currentIndex, interchangeColors, interchangeNames), ObjectOpenHashSet::new);

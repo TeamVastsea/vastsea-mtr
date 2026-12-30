@@ -1,0 +1,11 @@
+<UI params="text: String, en: Boolean, bold: Boolean, px, color: Color, align: String, limit">
+    <If test={en}>
+        <String font="mtr:ver3000/lcd/ui/fonts/oswald.ttf" fontSize={px} color={color} align={align} maxWidth={limit}>{text}</String>
+    </If>
+    <If test={!en && bold}>
+        <String font="mtr:ver3000/lcd/ui/fonts/source-han-sans-cn/source-han-sans-cn-bold.otf" fontSize={px} color={color} align={align} maxWidth={limit}>{text}</String>
+    </If>
+    <If test={!en && !bold}>
+        <String font="mtr:ver3000/lcd/ui/fonts/source-han-sans-cn/source-han-sans-cn-regular.otf" fontSize={px} color={color} align={align} maxWidth={limit}>{text}</String>
+    </If>
+</UI>

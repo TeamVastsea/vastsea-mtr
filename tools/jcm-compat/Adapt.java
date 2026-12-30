@@ -10,6 +10,7 @@ import org.objectweb.asm.tree.ClassNode;
 
 public final class Adapt {
   private static final String RAIL_MIXIN = "com/lx862/jcm/mixin/mtrpatch/RenderRailsMixin.class";
+  private static final String RELOCATED_RAIL_MIXIN = "com/lx862/jcm/mixin/modded/mtrpatch/RenderRailsMixin.class";
   private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
   private static final String UPSTREAM_TARGET = "lambda$renderRailStats$24";
   private static final String VASTSEA_TARGET = "lambda$renderRailStats$23";
@@ -21,8 +22,12 @@ public final class Adapt {
     try (var in = new ZipFile(args[0])) {
       var railMixin = in.getEntry(RAIL_MIXIN);
       if (railMixin == null) {
+        railMixin = in.getEntry(RELOCATED_RAIL_MIXIN);
+      }
+      if (railMixin == null) {
         throw new IllegalArgumentException("JCM rail rendering mixin is missing");
       }
+      var railMixinName = railMixin.getName();
       byte[] patchedMixin;
       try (var stream = in.getInputStream(railMixin)) {
         patchedMixin = retargetRailStats(stream.readAllBytes());
@@ -37,7 +42,7 @@ public final class Adapt {
             throw new IllegalArgumentException("Signed JCM JARs require a separate compatibility review");
           }
           out.putNextEntry(new ZipEntry(name));
-          if (name.equals(RAIL_MIXIN)) {
+          if (name.equals(railMixinName)) {
             out.write(patchedMixin);
           } else {
             try (var stream = in.getInputStream(entry)) {
@@ -53,7 +58,7 @@ public final class Adapt {
     }
   }
 
-  private static byte[] retargetRailStats(byte[] bytes) {
+  static byte[] retargetRailStats(byte[] bytes) {
     var mixin = new ClassNode();
     new ClassReader(bytes).accept(mixin, 0);
     int replacements = 0;

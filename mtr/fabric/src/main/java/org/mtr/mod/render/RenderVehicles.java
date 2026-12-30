@@ -24,6 +24,7 @@ import org.mtr.mod.resource.Interpolation;
 import org.mtr.mod.resource.VehicleResource;
 import org.mtr.mod.resource.VehicleResourceCache;
 import org.mtr.mod.servlet.ResourcePackCreatorOperationServlet;
+import org.mtr.mod.ui.VehicleUiSystem;
 
 import javax.annotation.Nullable;
 import java.util.UUID;
@@ -230,6 +231,17 @@ public class RenderVehicles implements IGui {
 
 						// Each car can have more than one model defined
 						final StoredMatrixTransformations storedMatrixTransformations = getStoredMatrixTransformations(offsetVector == null, vehicleCarRenderingPositionAndRotation, oscillationAmount);
+						if (!OptimizedRenderer.renderingShadows() && VehicleUiSystem.hasDisplay(vehicleResource.getId())) {
+							// JCM injects into the existing render lambda; keep its synthetic method ordering.
+							boolean leftDoor = false, rightDoor = false;
+							for (ObjectDoubleImmutablePair<Box> door : openDoorways) {
+								final double centerX = door.left().getMinXMapped() + door.left().getMaxXMapped();
+								leftDoor |= centerX < 0;
+								rightDoor |= centerX > 0;
+							}
+							VehicleUiSystem.renderCarIfPresent(vehicleResource.getId(), vehicle, storedMatrixTransformations, carNumber,
+									absoluteVehicleCarPositionAndRotation, cameraPosition, leftDoor, rightDoor);
+						}
 						if (OptimizedRenderer.hasOptimizedRendering()) {
 							vehicleResource.queue(storedMatrixTransformations, vehicle, carNumber, vehicle.vehicleExtraData.immutableVehicleCars.size(), absoluteVehicleCarPositionAndRotation.light, openDoorways.isEmpty());
 						}
@@ -361,6 +373,7 @@ public class RenderVehicles implements IGui {
 		}));
 
 		if (!OptimizedRenderer.renderingShadows()) {
+			VehicleUiSystem.finishFrame();
 			MainRenderer.WORKER_THREAD.scheduleVehicles(occlusionCullingInstance -> {
 				final ObjectArrayList<Runnable> tasks = new ObjectArrayList<>();
 				cullingTasks.forEach(occlusionCullingInstanceRunnableFunction -> tasks.add(occlusionCullingInstanceRunnableFunction.apply(occlusionCullingInstance)));

@@ -1,0 +1,103 @@
+<UI params="route: Route, stations: List<Station>, en: Boolean, small: Boolean, reverse: Boolean, arrived: Boolean, time: Long, hasTransfers: Boolean">
+    <Import name="Text" source="./text.mtrui" />
+    <Let name="direction" value={reverse ? -1 : 1} />
+    <Let name="count" value={stations.size()} />
+    <Let name="accent" value={count > 0 ? route.color : '#23965b'} />
+    <Let name="capacity" value={18} />
+    <Let name="limit" value={small ? 5 : capacity * 2} />
+    <Let name="first" value={small ? math.greatest(0, math.least(route.nextIndex - 2, count - limit)) : (count <= limit ? 0 : math.greatest(0, route.nextIndex - 2))} />
+    <Let name="shown" value={math.greatest(0, math.least(limit, count - first))} />
+    <Let name="rows" value={shown > capacity ? 2 : 1} />
+    <Let name="columns" value={math.greatest(1, (shown + rows - 1) / rows)} />
+    <Let name="rowHeight" value={240 / rows} />
+    <Let name="longest" value={shown == 0 ? 1 : math.greatest(stations.slice(first, first + shown).map(s, math.greatest(1, s.name.variants[0].size())))} />
+    <Let name="zhSize" value={math.greatest(1, math.least(20, int(double(rowHeight - 77) / (double(longest) + double(longest - 1) * 0.1))))} />
+    <Rect color="#f2f4f7" />
+    <If test={count == 0}>
+        <Text position="531 120" text={en ? 'No route' : '无线路'} en={false} bold={false} px={30} color="#17362a" align="center" limit={940} />
+    </If>
+    <For each="row" of={[0, 1]}>
+        <If test={row < rows}>
+            <Let name="start" value={row * columns} />
+            <Let name="rowCount" value={math.greatest(0, math.least(columns, shown - start))} />
+            <Let name="step" value={rowCount > 1 ? 843.0 / double(rowCount - 1) : 0.0} />
+            <Group position={[0, small ? (hasTransfers ? 168 : 142) : (row + 1) * rowHeight - 50]}>
+                <Rect position="60 -18 943 36" radius="18" color={accent} />
+                <If test={first + start > 0}>
+                    <Group position={[direction > 0 ? 60 : 1003, 0]}>
+                        <Rect position={[direction > 0 ? 0 : -20, -18, 20, 36]} color={accent} />
+                        <Polygon points={[[0, -18], [18 * direction, 0], [0, 18]]} color="#f2f4f7" />
+                    </Group>
+                </If>
+                <If test={first + start + rowCount < count}>
+                    <Group position={[direction > 0 ? 1003 : 60, 0]}>
+                        <Rect position={[direction > 0 ? -18 : 0, -18, 18, 36]} color="#f2f4f7" />
+                        <Polygon points={[[-18 * direction, -18], [0, 0], [-18 * direction, 18]]} color={accent} />
+                    </Group>
+                </If>
+                <For each="unused" index="column" of={stations}>
+                    <If test={column < rowCount}>
+                        <Let name="index" value={first + start + column} />
+                        <Let name="stop" value={stations[index]} />
+                        <Let name="zh" value={stop.name.variants[0] == '' ? '未命名站' : stop.name.variants[0]} />
+                        <Let name="label" value={en && stop.name.variants.size() > 1 ? stop.name.variants[1] : zh} />
+                        <Let name="originalX" value={rowCount == 1 ? 531.5 : 110.0 + double(column) * step} />
+                        <Let name="x" value={reverse ? 1063.0 - originalX : originalX} />
+                        <Let name="passed" value={index < route.nextIndex} />
+                        <Let name="fontColor" value={passed ? '#808080' : '#000000'} />
+                        <Let name="eta" value={index < route.etas.size() && route.etas[index] != null ? string(route.etas[index]) : '–'} />
+                        <Let name="nameWidth" value={math.greatest(1.0, math.least((step > 0.0 ? step : 843.0) - 16.0, 2.0 * math.least(x, 1063.0 - x) - 16.0))} />
+                        <Group position={[x, 0.0]}>
+                            <If test={!small && !en}>
+                                <For each="character" index="ci" of={zh.split('')}>
+                                    <Text position={[0.0, -26.0 - double(zh.size() - 1 - ci) * double(zhSize) * 1.1]} text={character} en={false} bold={false} px={zhSize} color={fontColor} align="center" limit={0} />
+                                </For>
+                            </If>
+                            <If test={!small && en}>
+                                <Group position="0 -26" rotate="-60">
+                                    <Text text={label} en={true} bold={false} px={19} color={fontColor} align="left" limit={double(rowHeight - 92) / 0.8660254037844386} />
+                                </Group>
+                            </If>
+                            <If test={small}>
+                                <Text position="0 -36" text={label} en={en} bold={false} px={32} color={fontColor} align="center" limit={nameWidth} />
+                            </If>
+                            <Rect position={passed ? [-6,-6,12,12] : [-15,-15,30,30]} radius={passed ? 6 : 15} color="white" />
+                            <If test={!passed}>
+                                <Text position="0 6" text={eta} en={en} bold={true} px={17} color="black" align="center" limit={26} />
+                            </If>
+                            <Let name="transfers" value={stop.interchanges.filter(t, !t.name.variants[0].endsWith('路') && !t.name.variants[0].endsWith('大巴') && !(t.name.variants.size() > 1 ? t.name.variants[1] : t.name.variants[0]).endsWith('BRT'))} />
+                            <If test={!small && transfers.size() > 0}>
+                                <Let name="badge" value={math.greatest(1.0, math.least(26.0, ((step > 0.0 ? step : 843.0) - 6.0) / double(transfers.size()) - 3.0))} />
+                                <For each="transfer" index="ti" of={transfers}>
+                                    <Group position={[(double(ti) - double(transfers.size() - 1) / 2.0) * (badge + 3.0) - badge / 2.0, 22.0]}>
+                                        <Rect size={[badge,badge]} color={passed ? '#adafb7' : transfer.color} />
+                                        <Text position={[badge / 2.0, badge * 0.77]} text={transfer.name.description != null && transfer.name.description != '' ? transfer.name.description : '?'} en={true} bold={false} px={badge * 0.77} color="white" align="center" limit={math.greatest(1.0,badge - 4.0)} />
+                                    </Group>
+                                </For>
+                            </If>
+                        </Group>
+                        <If test={index == route.nextIndex && route.nextIndex > 0 && !arrived && time % 2 == 0}>
+                            <Let name="gapLeft" value={column > 0 ? originalX - step + 6.0 : 60.0} />
+                            <Let name="gapRight" value={originalX - 15.0} />
+                            <Let name="arrowCount" value={small ? 3 : 1} />
+                            <Let name="available" value={math.greatest(1.0, gapRight - gapLeft - 12.0)} />
+                            <Let name="spacing" value={small ? math.least(6.0, available / 10.0) : 0.0} />
+                            <Let name="arrowWidth" value={math.greatest(1.0, math.least(40.0, (available - double(arrowCount - 1) * spacing) / double(arrowCount)))} />
+                            <Let name="span" value={arrowWidth * double(arrowCount) + spacing * double(arrowCount - 1)} />
+                            <Let name="arrowX" value={gapLeft + (gapRight - gapLeft - span) / 2.0} />
+                            <For each="arrow" of={[0,1,2]}>
+                                <If test={arrow < arrowCount}>
+                                    <Let name="a" value={arrowWidth * double(direction)} />
+                                    <Group position={[(reverse ? 1063.0 - arrowX : arrowX) + double(arrow * direction) * (arrowWidth + spacing), -24.0]}>
+                                        <Polygon color="white" points={[[0.0,0.0],[a*0.38,0.0],[a,24.0],[a*0.38,48.0],[0.0,48.0],[a*0.62,24.0]]} />
+                                        <Polygon color="#dc1717" points={[[a*0.12,2.0],[a*0.35,2.0],[a*0.94,24.0],[a*0.35,46.0],[a*0.12,46.0],[a*0.69,24.0]]} />
+                                    </Group>
+                                </If>
+                            </For>
+                        </If>
+                    </If>
+                </For>
+            </Group>
+        </If>
+    </For>
+</UI>

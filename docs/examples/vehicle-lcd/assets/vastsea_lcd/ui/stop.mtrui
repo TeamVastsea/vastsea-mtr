@@ -1,0 +1,7 @@
+<UI params="name: String, selected: Boolean, passed: Boolean, color: Color">
+    <Rect position="0 0" size="140 6" color={passed ? '#c5ced6' : color} />
+    <Rect position="64 0" size="12 12" color={selected ? '#142b3d' : (passed ? '#c5ced6' : color)} />
+    <Clip position="2 16" size="136 52">
+        <String position="68 22" font="mtr:font/noto-serif-cjk-tc-semibold.ttf" fontSize="20" align="center" color={selected ? '#142b3d' : '#526575'}>{name}</String>
+    </Clip>
+</UI>

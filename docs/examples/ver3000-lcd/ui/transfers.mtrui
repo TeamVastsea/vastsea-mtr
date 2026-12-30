@@ -1,0 +1,14 @@
+<UI params="routes: List<Interchange>, en: Boolean, lang: Int">
+    <Import name="Text" source="./text.mtrui" />
+    <Let name="columns" value={math.greatest(1, math.least(3, routes.size()))} />
+    <Let name="rows" value={math.greatest(1, (routes.size() + columns - 1) / columns)} />
+    <Let name="rowHeight" value={48.0 / double(rows)} />
+    <Let name="badge" value={math.greatest(1.0, math.least(30.0, rowHeight - 4.0))} />
+    <For each="route" index="i" of={routes}>
+        <Group position={[double(i % columns) * 280.0, double(i / columns) * rowHeight + math.greatest(0.0,(rowHeight - 30.0)/2.0)]}>
+            <Rect size={[badge,badge]} color={route.color} />
+            <Text position={[badge / 2.0, badge * 0.77]} text={route.name.description != null && route.name.description != '' ? route.name.description : '?'} en={true} bold={false} px={badge * 0.77} color="white" align="center" limit={math.greatest(1.0,math.least(24.0,rowHeight - 12.0))} />
+            <Text position={[badge+12.0,badge*0.74]} text={route.name.variants.size() > lang ? route.name.variants[lang] : route.name.variants[0]} en={en} bold={false} px={math.greatest(1.0, math.least(22.0,(rowHeight-4.0)*0.7))} color="black" align="left" limit={routes.size() <= 3 ? 236 : 130} />
+        </Group>
+    </For>
+</UI>

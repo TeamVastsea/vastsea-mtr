@@ -1,0 +1,5 @@
+<UI params="route: Route, stations: List<Station>, status: Status, clock: Clock">
+    <Import name="Panel" source="./panel.mtrui" />
+    <Panel position="0 0" size="1363 240" route={route} stations={stations} status={status} clock={clock} reverse={status.direction == -1} left={true} />
+    <Panel position="1363 0" size="1363 240" route={route} stations={stations} status={status} clock={clock} reverse={status.direction != -1} left={false} />
+</UI>

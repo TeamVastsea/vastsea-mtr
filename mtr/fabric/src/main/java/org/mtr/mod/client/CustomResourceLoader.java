@@ -3,6 +3,7 @@ package org.mtr.mod.client;
 import org.apache.commons.io.IOUtils;
 import org.mtr.core.data.TransportMode;
 import org.mtr.core.tool.Utilities;
+import org.mtr.libraries.com.google.gson.JsonObject;
 import org.mtr.legacy.resource.CustomResourcesConverter;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.*;
 import org.mtr.mapping.holder.Identifier;
@@ -16,6 +17,7 @@ import org.mtr.mod.render.GpuObjCompat;
 import org.mtr.mod.render.GpuObjDebugStats;
 import org.mtr.mod.render.GpuObjRenderer;
 import org.mtr.mod.resource.*;
+import org.mtr.mod.ui.VehicleUiSystem;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -100,6 +102,7 @@ public class CustomResourceLoader {
 		DynamicTextureCache.instance.reload();
 		TEST_DURATION = 0;
 
+		final VehicleUiSystem.Reload uiReload = new VehicleUiSystem.Reload();
 		final ObjectArrayList<SignResource> defaultSigns = new ObjectArrayList<>();
 
 		final RailResource defaultRailResource = new RailResource(DEFAULT_RAIL_ID, "Default", RESOURCE_PROVIDER);
@@ -108,7 +111,9 @@ public class CustomResourceLoader {
 
 		ResourceManagerHelper.readAllResources(new Identifier(Init.MOD_ID, CUSTOM_RESOURCES_ID + ".json"), inputStream -> {
 			try {
-				final CustomResources customResources = CustomResourcesConverter.convert(Config.readResource(inputStream).getAsJsonObject(), RESOURCE_PROVIDER);
+				final JsonObject manifest = Config.readResource(inputStream).getAsJsonObject();
+				uiReload.collect(manifest);
+				final CustomResources customResources = CustomResourcesConverter.convert(manifest, RESOURCE_PROVIDER);
 				customResources.iterateVehicles(vehicleResource -> registerVehicle(vehicleResource, false));
 				customResources.iterateSigns(signResource -> {
 					if (signResource.isDefault) {
@@ -134,6 +139,8 @@ public class CustomResourceLoader {
 				Init.LOGGER.error("", e);
 			}
 		});
+
+		uiReload.finish();
 
 		// TODO temporary code for loading models pending migration
 		ResourceManagerHelper.readAllResources(new Identifier(Init.MOD_ID, CUSTOM_RESOURCES_PENDING_MIGRATION_ID + ".json"), inputStream -> {

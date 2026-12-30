@@ -1,0 +1,125 @@
+{
+  "name": "mtrui",
+  "displayName": "MTR UI",
+  "description": "Syntax highlighting, CEL diagnostics and a multi-artboard native preview canvas for MTR vehicle displays",
+  "version": "0.2.4",
+  "publisher": "vastsea",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:mtrui",
+    "onCommand:mtrui.preview",
+    "onCommand:mtrui.refresh"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "mtrui",
+        "aliases": [
+          "MTR UI",
+          "mtrui"
+        ],
+        "extensions": [
+          ".mtrui"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mtrui",
+        "scopeName": "text.mtrui",
+        "path": "./syntaxes/mtrui.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mtrui.preview",
+        "title": "MTR UI: Open Live Preview"
+      },
+      {
+        "command": "mtrui.refresh",
+        "title": "MTR UI: Refresh Preview"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mtrui.preview",
+          "when": "resourceLangId == mtrui",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "MTR UI",
+      "properties": {
+        "mtrui.javaPath": {
+          "type": "string",
+          "default": "java",
+          "description": "Java 17+ executable"
+        },
+        "mtrui.jarPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a Vastsea MTR jar. Defaults to the project's Fabric build jar."
+        },
+        "mtrui.assetsRoot": {
+          "type": "string",
+          "default": "",
+          "description": "Resource pack assets directory. By default detected from the current file."
+        },
+        "mtrui.fallbackAssets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional assets directories or resource pack ZIPs for fonts, images and imports."
+        },
+        "mtrui.entry": {
+          "type": "string",
+          "default": "",
+          "description": "Optional root resource ID for previewing imported components."
+        },
+        "mtrui.snapshotPath": {
+          "type": "string",
+          "default": "",
+          "description": "JSON input snapshot, relative to workspace or absolute. A built-in demo snapshot is used when blank."
+        },
+        "mtrui.previewWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "default": 1200
+        },
+        "mtrui.previewHeight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "default": 300
+        },
+        "mtrui.artboardsPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional JSON file containing initial artboards. Used when the resource pack has no saved canvas in this workspace."
+        },
+        "mtrui.sourceRoots": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Map resource ID prefixes (e.g. vastsea:ui/) to external source module directories relative to the workspace."
+        }
+      }
+    }
+  }
+}

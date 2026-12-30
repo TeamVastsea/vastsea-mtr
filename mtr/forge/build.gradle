@@ -28,6 +28,7 @@ sourceSets.main.resources { srcDir "src/generated/resources" }
 sourceSets.create("devLibraries")
 final devLibraryDirectory = layout.buildDirectory.dir("generated/devLibraries")
 final unpackDevLibraries = tasks.register("unpackDevLibraries", Sync) {
+	dependsOn tasks.named("shadowVehicleUiRuntime")
 	from {
 		configurations.shadowImplementation.findAll { !it.name.startsWith("universalcraft-") }.collect { zipTree(it) }
 	}
