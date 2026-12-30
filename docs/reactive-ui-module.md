@@ -1,218 +1,393 @@
-# Vastsea MTR 独立响应式 UI 模块设计
+# Vastsea MTR UI 编写文档
 
-> 目标：在 `vastsea-mtr` 中新增一个**完全独立、默认零影响**的车载 LCD / UI 模块，直接承载 `jcm-js-debugger` 中验证过的 `.ui` 声明式语法，通过 **Java 原生渲染 + 纯函数响应式 + 两层去重 + 局部上传** 降低 LCD 稳态帧时间，同时独立优化 OBJ 首次加载尖峰。
->
-> **核心原则**：不侵入 JCM、不 fork JCM、不破坏现有 JS 载具。未声明新 UI 的车辆沿用原有路径，验证其行为与性能回归。
+Vastsea MTR 的原生 UI 使用 `.mtrui` 文件描述车载 LCD。页面由 XML 风格的组件树和 CEL 表达式组成，使用列车、线路、车站及时间数据驱动文字、图形和布局。游戏与 VS Code 预览共用 Java 编译器和渲染器。
 
----
+## 1. 快速开始
 
-## 零、实测驱动的优化重点
+创建如下资源包结构。资源 ID `my_pack:ui/door_lcd.mtrui` 对应 `assets/my_pack/ui/door_lcd.mtrui`。
 
-使用原始多入口的 VER3000 八节编组进行实机消融测试时，完整车辆 16.26 ms/frame，关闭 LCD 11.50 ms，关闭全部车辆 JS 11.44 ms，隐藏车体 8.47 ms。LCD 增量约 4.76 ms，车体约 2.98 ms，其他 JS 差异接近噪声。纹理上传调用约占渲染线程 3.98 ms/frame；完整 LCD 纹理为 2726×240 RGBA，原始样本约 614 MiB/s。模型创建累计 3.49–5.19 秒，关闭全部 JS 独立启动仍需 3.75 秒。
+```text
+my-train/
+├── pack.mcmeta
+└── assets/
+    ├── mtr/
+    │   └── mtr_custom_resources.json
+    └── my_pack/
+        ├── ui/
+        │   └── door_lcd.mtrui
+        ├── fonts/
+        └── textures/
+```
 
-原资源包重复回调问题已由作者修复；后续以修正后的单入口资源包建立新基线，不将旧版重复上传计入迁移收益。
+例如，在 1600 × 400 的画布上绘制一条线路颜色带、线路名称及下一站，线路名称每 3 秒在两种语言之间切换。
 
-| 优先级 | 优化重点 | 路径与验收 |
-|---|---|---|
-| P0 | 降低 LCD 上传频率与字节量 | 数据变化才重绘，静态画面不持续上传，动画设刷新上限；同内容共享纹理；测每秒上传次数、字节数、渲染线程时间 |
-| P0 | 消除大型 OBJ 首次加载尖峰 | 独立改进 MTR 的源模型解析缓存、跨车型共享不可变几何、后台解析及有预算的主线程提交；测 cab/shared 的解析次数、P99/Max 和内存 |
-| P1 | Java 原生 UI 编译和渲染 | 将状态驱动、缓存和调度集中到一个受控运行时；在旧 JS 路径建立最低成本的响应式对照后，验证 Java 迁移的额外收益 |
-| P2 | 脏矩形、GPU 静态元素和更多布局 | 由全量低频渲染的基准决定，逐步增加复杂度 |
+```xml
+<UI params="route: Route, clock: Clock">
+    <Rect color="#f2f4f7" />
+    <Rect size="1600 12" color={route.color} />
+    <Let name="names" value={route.name.variants} />
+    <Let name="en: Boolean" value={names.size() > 1 && clock.seconds % 6 >= 3} />
+    <String position="40 90" fontSize="36" color="#18221c">{en ? names[1] : names[0]}</String>
+    <Let name="next" value={route.nextStation.variants} />
+    <String position="40 260" fontSize="80" color="#18221c" maxWidth="1520">
+        {en && next.size() > 1 ? next[1] : next[0]}
+    </String>
+</UI>
+```
 
-继续优化现有 TypeScript → JS 编译器的范围是兼容性修复、数据变化检测及上传抑制基准。新功能集中在 Java 编译与渲染核心，避免为两种运行时重复实现完整响应式系统。OBJ 优化、DH 渲染兼容性作为独立任务验证，避免 UI 迁移掩盖模型瓶颈。
+在资源包的 `assets/mtr/mtr_custom_resources.json` 中加入 `vehicleUis`。第 7 节说明如何将画布绑定到车内实际屏幕。编写时可以先在 VS Code 中预览，无需启动游戏。
 
-## 一、设计目标与边界
+## 2. VS Code 编写和预览
 
-### 目标
-1. **零侵入兼容**：现有使用 JCM JavaScript 的车辆继续由 `Vastsea-JCM` 正常运行，不修改 JCM 源码。
-2. **原生高性能**：将 `.ui` 编译为 Java 侧受控 IR，直接由 Java 渲染器管理生命周期、缓存和纹理上传，绕过 Rhino 解释执行与 LiveConnect 反射开销。
-3. **两层自动去重**：
-   - **定义级去重**：按规范化 IR 内容哈希去重（跨文件、跨资源包共享）；
-   - **结果级去重**：按定义、资源版本、尺寸和实际依赖值缓存渲染结果，同列车多节车厢及同线路列车共享贴图。
-4. **纯函数响应式**：借鉴 SolidJS 思想（编译期依赖分析 + `static` / `props` / `signal`，无虚拟 DOM），仅在输入变化时重绘受影响区域。
-5. **严格沙箱安全**：表达式求值器仅允许受控子集（算术、字符串、比较、三元、属性读取、受限数组操作），禁止任意 Java 类 / 反射 / IO。
+先构建包含 UI 运行时的 Vastsea MTR JAR。编辑器后端需要 Java 17 或更新版本。扩展源码位于 `tools/mtrui-vscode/`，在 Vastsea MTR 仓库执行以下命令生成并安装 VSIX。
 
-### 非目标
-- 不替代 JCM 的任意 JS 逻辑脚本（如复杂机械动画、声音脚本、自定义状态机）。
-- 不引入 HTML/CSS 排版引擎或 React/VDOM 运行时。
-- 不修改 `CustomResourcesSchema` 等生成代码；直接在 `CustomResourceLoader` 中读取 `mtr_custom_resources.json` 的新增可选字段 `vehicleUis`（与 JCM 扩展 `vehicleScripts` 的方式一致，旧版 MTR / JCM 会自动忽略未知字段）。
+```sh
+python3 tools/mtrui-vscode/package.py .build/vehicle-ui/mtrui-0.2.4.vsix
+code --install-extension .build/vehicle-ui/mtrui-0.2.4.vsix
+```
 
----
-
-## 二、资源包接入方式（复用 `mtr_custom_resources.json`）
-
-### 新增可选顶层字段 `vehicleUis`
-与 JCM 在 `assets/mtr/mtr_custom_resources.json` 中扩展 `vehicleScripts` 的方式一致，直接在同一个清单文件中新增可选顶层字段 `vehicleUis`，作者只需维护一份资源清单：
+在资源包根目录创建 `.vscode/settings.json`，将 `jarPath` 替换为本机实际构建的 JAR 路径。
 
 ```json
 {
-  "vehicles": [ ... ],
+  "mtrui.jarPath": "/path/to/fabric-4.0.5.jar",
+  "mtrui.assetsRoot": "assets",
+  "mtrui.entry": "my_pack:ui/door_lcd.mtrui",
+  "mtrui.previewWidth": 1600,
+  "mtrui.previewHeight": 400
+}
+```
+
+打开任意 `.mtrui` 文件，执行 **MTR UI: Open Live Preview**。画布支持创建、复制、拖动、删除画板及缩放平移。每个画板可独立设置：
+
+- **Page resource** — 显示的页面资源 ID。
+- **Width / Height** — 实际 LCD 像素尺寸。
+- **Snapshot JSON** — 用于预览的模拟数据文件，默认使用内置双语八站样例。
+- **Train state** — 行驶、到站、左侧开门、右侧开门或双侧开门。
+- **Playback** — 独立时间轴和播放控制，可检查轮播、滚动、闪烁效果。
+
+源码和导入组件的未保存编辑会自动刷新预览。编译诊断出现在 VS Code 的 Problems 面板。画板布局保存在工作区，重新打开时恢复。可配置 `mtrui.artboardsPath` 为 JSON 数组文件，用于初始化新工作区的画板，每项可包含 `name`、`entry`、`width`、`height`、`x`、`y`、`snapshotPath`、`scenario` 和 `time`（秒）。
+
+| 可选工作区设置 | 用途 |
+|---|---|
+| `mtrui.javaPath` | Java 可执行文件，默认 `java` |
+| `mtrui.fallbackAssets` | 额外的 assets 目录或资源包 ZIP 数组 |
+| `mtrui.snapshotPath` | 新画板的默认 JSON 快照 |
+| `mtrui.entry` | 默认根页面，编辑导入组件时仍预览根页面 |
+| `mtrui.sourceRoots` | 将独立源码模块映射到资源 ID 前缀 |
+
+若 LCD 源码单独位于项目根目录下的 `ver-mainlcd/`，可设置 `"mtrui.sourceRoots": {"my_pack:ui/": "ver-mainlcd"}`。这样 `ver-mainlcd/door_lcd.mtrui` 在预览中对应 `my_pack:ui/door_lcd.mtrui`。打包时需将模块源码放入 ZIP 中标准的 `assets/my_pack/ui/` 目录，游戏按资源 ID 读取文件。
+
+## 3. 基本语法和组件
+
+### 根节点、属性与插值
+
+每个文件包含一个 `<UI>` 根节点，`params` 声明组件接受的只读输入，以逗号分隔。游戏入口使用第 6 节的内置输入，子组件可声明自己的参数。
+
+静态属性使用引号，例如 `size="300 80"`；动态属性直接使用 `{CEL 表达式}`，例如 `color={route.color}`。文本节点支持混合插值：
+
+```xml
+<UI params="route: Route">
+    <String color="white">下一站 {route.nextStation.variants[0]}</String>
+</UI>
+```
+
+CEL 表达式中的比较运算符可以直接写成 `<`、`>`、`<=`、`>=`，例如 `test={clock.seconds >= 5}`。普通 XML 文本或静态属性中的特殊字符使用 XML 实体（如 `&lt;`、`&amp;`）。注释使用 `<!-- 注释 -->`。
+
+### 组件导入
+
+可以在不同页面中重复使用相同的组件。例如 `badge.mtrui`：
+
+```xml
+<UI params="label: String, background: Color">
+    <Rect size="60 60" color={background} radius="6" />
+    <String position="30 43" fontSize="36" color="white" align="center" maxWidth="52">{label}</String>
+</UI>
+```
+
+在主页面中导入并传入参数：
+
+```xml
+<UI params="route: Route">
+    <Import name="Badge" source="./badge.mtrui" />
+    <Badge position="20 20" label="ZY" background={route.color} />
+</UI>
+```
+
+`Import` 的名称以大写字母开头，在文件中唯一。导入路径可以是相对当前组件的路径或者完整资源 ID，例如 `other_pack:ui/badge.mtrui`。组件调用必须提供其声明的参数，支持静态类型检查和父级坐标偏移。导入关系不得循环。
+
+### 派生值、条件和循环
+
+`Let` 声明派生值，对后续同级节点及其后代可见，支持显式类型标注。修改输入时，运行时重新计算受影响的表达式。
+
+```xml
+<UI params="status: Status, clock: Clock">
+    <Let name="blink: Boolean" value={clock.millis / 500 % 2 == 0} />
+    <If test={status.doorsOpen && blink}>
+        <Rect size="300 80" color="#ff9900" />
+        <String position="20 52" fontSize="32" color="white">车门开启</String>
+    </If>
+</UI>
+```
+
+`For` 对列表逐项展开，`each` 为元素名，`index` 为可选的从 0 开始的索引。条件表达式只绘制为真的分支；条件为假时也不会占据 Row / Column 的布局位置。
+
+```xml
+<UI params="stations: List<Station>, route: Route">
+    <Row position="20 20" size="1000 100" itemSize="120" gap="8">
+        <For each="station" index="i" of={stations}>
+            <Rect size="120 8" color={i == route.nextIndex ? route.color : '#aaaaaa'} />
+        </For>
+    </Row>
+</UI>
+```
+
+## 4. 坐标、绘制和布局参考
+
+画布采用像素坐标，左上角为原点，X 向右，Y 向下。后声明的绘制节点覆盖前面的内容。容器和组件中的坐标均相对于其父节点。数值位置和尺寸计算后四舍五入到像素。
+
+所有绘制、容器和组件节点通用 `position`（默认 `0 0`）与 `size`。静态值写作 `position="20 40"`、`size="300 80"`，动态值可用 CEL 列表，例如 `position={[x, y]}`。也可用四值 `position="20 40 300 80"` 同时指定位置和尺寸；尺寸未指定时继承父容器可用尺寸。
+
+| 节点 | 属性及用途 |
+|---|---|
+| `Rect` | `color`、`radius`（圆角半径，默认 0）；填充矩形 |
+| `String` | `color`、`fontSize`（默认 16）、`font`、`align`、`maxWidth`；绘制单行文本 |
+| `Polygon` | `points`（CEL 二维坐标列表）、`color`；绘制多边形，点坐标相对于节点位置 |
+| `Image` | `source`；按指定尺寸绘制资源包图片 |
+| `Group` | `position`、`size`、`rotate`；相对定位及旋转子节点 |
+| `Row` | `gap`（默认 0）、`itemSize`（默认 100）；从左至右依次布局 |
+| `Column` | `gap`（默认 0）、`itemSize`（默认 30）；从上至下依次布局 |
+| `Clip` | `position`、`size`；裁剪超出区域的子节点 |
+
+- 颜色使用 `#RRGGBB`、`white` 或 `black`。
+- `String.position` 的 Y 坐标是文字基线，X 坐标根据 `align`（`left`、`center`、`right`）确定水平对齐点。
+- `maxWidth` 大于 0 时，超宽文本水平压缩到目标宽度。长文本也可放入 Clip 并动态改变位置实现滚动。
+- `font` 和 `Image.source` 为静态资源路径，可采用完整资源 ID 或相对于组件的路径。例如 `font="my_pack:fonts/oswald.ttf"`、`source="./icon.png"`。
+- `rotate` 单位为度，以容器左上角为旋转原点。
+- Row 与 Column 的 `itemSize` 是主轴默认子元素尺寸。子元素可用 `size` 显式覆盖，`gap` 仅作为子节点间距。
+
+例如，滚动一段超宽文字：
+
+```xml
+<UI params="clock: Clock">
+    <Rect size="500 80" color="#18221c" />
+    <Clip position="20 10" size="460 60">
+        <String position={[460 - clock.millis / 20 % 800, 42]} color="white" fontSize="36">
+            Welcome aboard
+        </String>
+    </Clip>
+</UI>
+```
+
+## 5. CEL 表达式及类型
+
+表达式遵循 CEL（Common Expression Language）语法，可访问只读参数、局部变量以及 CEL 官方函数与扩展。字符串使用单引号或双引号，列表从 0 开始索引，三元表达式写为 `condition ? a : b`。
+
+| 类型 | 用法 |
+|---|---|
+| `Boolean` | `true`、`false` |
+| `Int`、`Long` | 索引、数量、ID、整秒等整数 |
+| `Double` | 小数，例如布局比例 |
+| `String` | 字符串 |
+| `Color` | 颜色字符串 |
+| `List<T>` | 只读列表，例如 `List<Station>` |
+| `T?` | 可空类型，例如 `String?` |
+
+整数运算与浮点运算有区别，必要时使用 `double(value)` 或 `int(value)`。例如 `5 / 2` 得到整数，`5.0 / 2.0` 得到浮点数。表达式中不能直接对缺失值进行字段访问或数值运算，应先检查，例如 `eta != null ? string(eta) : '?'`。
+
+常用函数和宏：
+
+| 示例 | 结果 |
+|---|---|
+| `names.size()` | 列表长度 |
+| `name.startsWith('S')` | 前缀判断 |
+| `name.split('|')` | 按字面分隔符分段 |
+| `stations.map(s, s.name.variants[0])` | 映射列表 |
+| `stations.filter(s, s.interchanges.size() > 0)` | 筛选换乘站 |
+| `math.greatest(1, count)` | 取最大值 |
+| `math.least(5, count)` | 取最小值 |
+| `regex.extractAll('Line 12', '[0-9]+')` | 提取数字片段 |
+
+组件可在根节点内部通过 `Type` 定义自己的只读记录：
+
+```xml
+<UI params="route: Route">
+    <Type name="LabelData" fields="text: String, count: Int" />
+    <Let name="label: LabelData" value={{'text': route.name.variants[0], 'count': route.stationCount}} />
+    <String>{label.text} × {label.count}</String>
+</UI>
+```
+
+运行时使用 CEL 标准函数、宏及内置扩展。UI 表达式不能调用 Java 类、文件系统或网络接口，也不能修改车辆状态。
+
+## 6. 游戏内数据输入
+
+入口在 `params` 中声明需要的字段即可使用。未使用的输入无需声明。以下是当前内置记录类型及字段。
+
+### Route
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `route.id` | Long | 当前路线的内部 ID |
+| `route.name` | Translatable | 路线名称 |
+| `route.color` | Color | 路线颜色 |
+| `route.terminal` | Translatable | 当前路线终点 |
+| `route.currentStation` | Translatable | 当前站名 |
+| `route.nextStation` | Translatable | 下一站名 |
+| `route.stationCount` | Int | 当前路线的站台条目数量 |
+| `route.nextIndex` | Int | 当前目标站索引，从 0 开始；到站时为本站索引，未知为 -1 |
+| `route.etas` | List<Long?> | 与路线站点顺序对应的预计到站分钟数；不可用为 null |
+| `route.interchanges` | List<Interchange> | 车辆当前可用的换乘记录 |
+| `route.exits` | List<Exit> | 当前目标车站的出口信息 |
+
+### Station、Interchange、Exit
+
+| 记录 | 字段及类型 |
+|---|---|
+| `stations: List<Station>` | 当前路线按行驶顺序排列的站点列表，按站台条目组织 |
+| `Station` | `id: Long`、`name: Translatable`、`interchanges: List<Interchange>` |
+| `Interchange` | `name: Translatable`、`color: Color`、`station: Translatable` |
+| `Exit` | `name: Translatable`、`destinations: List<Translatable>` |
+
+通过索引读取站点前检查 `route.nextIndex >= 0 && route.nextIndex < stations.size()`。无线路或数据尚未准备时，站点、换乘、ETA 和出口列表可能为空。
+
+### Status、Car、Vehicle、Clock
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `status.atStation` | Boolean | 当前处于到站状态 |
+| `status.onRoute` | Boolean | 是否在运营路线中 |
+| `status.doorsOpen` | Boolean | 车门已开启或正在开启 |
+| `status.doorLeftOpen` / `status.doorRightOpen` | Boolean | 左 / 右侧门状态 |
+| `status.speed` | Double | 当前速度，米/秒 |
+| `status.direction` | Int | 车辆方向，1 或 -1 |
+| `status.stationMillis` | Long | 到站后累计毫秒数，离站归零 |
+| `car.index` | Int | 车厢索引，从 0 开始 |
+| `car.count` | Int | 编组车厢数量 |
+| `car.reversed` | Boolean | 是否反向 |
+| `vehicle.status` / `vehicle.car` | Status / Car | 上述两个记录的组合 |
+| `clock.seconds` | Long | 运行时的整秒时间，可用取模控制轮播 |
+| `clock.millis` | Long | 运行时的毫秒时间，可用于连续动画 |
+
+预览时间轴提供模拟时间。游戏内时钟是持续运行的时间，若要按到站后的时间计算动画，使用 `status.stationMillis`。
+
+### 多语言与路线号码
+
+线路、车站等名称使用 `Translatable`。例如 `中央綫|Chung Yang Line||ZY`：
+
+| 字段 | 含义 |
+|---|---|
+| `raw: String` | 原始完整字符串 |
+| `variants: List<String>` | 双竖线之前按单竖线拆分后的名称列表，保留顺序及空段 |
+| `description: String?` | 首个双竖线之后的内容，无分隔符时为 null |
+
+语言顺序由资源内容决定，显示英文时要处理只有一种名称的情况。
+
+```xml
+<Let name="title" value={en && route.name.variants.size() > 1 ? route.name.variants[1] : route.name.variants[0]} />
+<String>{title}</String>
+```
+
+换乘信息的 `Interchange.name.description` 携带路线编辑器中的**路线号码**，例如 `ZY`、`2`、`S1`。中英文徽标使用同一编号，名称另行按语言切换。
+
+```xml
+<String position="15 23" font="my_pack:fonts/oswald.ttf" fontSize="23" color="white" align="center" maxWidth="25">
+    {transfer.name.description != null && transfer.name.description != '' ? transfer.name.description : '?'}
+</String>
+```
+
+请将字体路径指向资源包内实际提供的字体。全线路图需要支持路线号码传输的服务端版本。
+
+## 7. 将 UI 挂载到车辆
+
+使用 `assets/mtr/mtr_custom_resources.json` 的 `vehicleUis` 数组。每项将一个页面生成的纹理绑定到指定车厢类型的一个或多个屏幕位置。
+
+```json
+{
   "vehicleUis": [
     {
       "vehicleId": "my_metro_car_a",
+      "ui": "my_pack:ui/door_lcd.mtrui",
       "texSize": [1600, 400],
-      "ui": "my_pack:ui/door_lcd.ui",
+      "modelYOffset": 0,
       "slots": [
         {
           "name": "door_left",
           "texArea": [0, 0, 1600, 400],
-          "pos": [[[0.0, 2.1, -3.0], [0.0, 1.7, -3.0], [0.0, 1.7, -1.4], [0.0, 2.1, -1.4]]],
-          "offsets": [[0.0, 0.0, 0.0]]
+          "pos": [[[1.1, 2.1, -0.8], [1.1, 1.7, -0.8], [1.1, 1.7, 0.8], [1.1, 2.1, 0.8]]],
+          "offsets": [[0, 0, -6], [0, 0, 0], [0, 0, 6]]
         }
-      ]
+      ],
+      "refresh": { "maxFps": 30 }
     }
   ]
 }
 ```
 
-- **向后兼容**：`CustomResourcesSchema.updateData()` 只读取 `vehicles` / `signs` / `rails` / `objects` / `lifts`，不会因为存在未知顶层键 `vehicleUis` 而报错；因此不改生成代码、不影响旧版 MTR 与 JCM。
-- **单入口、双格式**：外部只提供一个 `ui` 资源标识。指向 `.ui` 时由 Java 编译器直接编译并自动使用内部 IR 缓存；指向 `.ir.json` 时加载预编译 IR，例如 `"ui": "my_pack:ui/door_lcd.ir.json"`。两者任选其一，无需同时提供源码和中间代码。IR 必须自包含组件定义和表达式结构，校验版本、结构及需要运行时解析的资源引用；外部 IR 无效时隔离该 UI 并给出诊断，不要求作者额外附带源码。
-- **可选刷新设置**：`refresh`、`refresh.maxFps`、`refresh.cullDistance` 均可省略或独立指定；例如 `"refresh": {"maxFps": 10}` 仅覆盖刷新上限，剔除距离仍由系统判断。缺省算法见第四章。
-- **挂载规则**：按 `vehicleId` 绑定；同一辆车可以同时保留原有模型/声音，仅将 LCD 渲染迁移到本模块。
-- **注意避免重复声明**：同一块 LCD 若已迁移到 `vehicleUis`，请从该车的 JCM `vehicleScripts` 中移除对应屏幕绘制，否则两套系统会叠加渲染。
+| 字段 | 说明 |
+|---|---|
+| `vehicleId` | 对应 vehicles 中的车辆 ID |
+| `ui` | 页面资源 ID，支持 .mtrui 或预编译 .ir.json |
+| `texSize` | 纹理宽、高，单位 px。每边 1–4096，乘积最多 4,194,304 |
+| `modelYOffset` | 各槽位统一沿车身 Y 轴偏移，单位米，默认 0；迁移 JCM DisplayHelper 坐标时使用 1 以还原高度补偿 |
+| `slots` | 一个页面纹理的全部屏幕槽位 |
+| `name` | 可读的槽位名称 |
+| `texArea` | 纹理采样区域 `[x, y, width, height]`，单位 px |
+| `pos` | 四边形列表，每个四边形依次使用左上、左下、右下、右上四个三维坐标，单位米，+Y 向上 |
+| `offsets` | 重复位置偏移列表，每项为 `[x, y, z]`，单位米；缺省为零偏移 |
+| `refresh.maxFps` | 最大刷新频率，1–60，默认 30 |
+| `refresh.cullDistance` | 可选的最大可见距离，单位米；缺省由可见性判断 |
 
----
+一个页面可以包含多个屏幕区域，例如 VER3000 将左右屏幕组合为 2726 × 240 纹理，两侧槽位分别采样 `[0, 0, 1363, 240]` 与 `[1363, 0, 1363, 240]`。也可以为同一 vehicleId 配置多个独立页面。
 
-## 三、模块包结构设计
+在游戏中启用资源包并确认屏幕方向、位置及 UV 区域。若从 JCM 迁移，要同步移除原脚本的对应 LCD 绘制回调，保留车辆其他功能代码，确保同一屏幕只由一套渲染系统绘制。
 
-遵循已恢复的 MTR Mapping 架构，公共源码放在 `mtr/fabric/src/main/java/org/mtr/mod/ui/`（Forge 通过既有构建流程复用），对外仅暴露一个门面类 `VehicleUiSystem`。
+## 8. 构建、检查与分发
 
-```text
-org.mtr.mod.ui/
-├── VehicleUiSystem.java          # 唯一对外门面：reload / clear / renderCar / flushUploadBudget
-├── spec/
-│   ├── UiManifest.java           # vehicleUis 清单解析模型
-│   ├── UiSlot.java               # 显示槽位几何与 texArea
-│   ├── UiComponentIr.java        # 编译后组件 IR（含 contentHash、static 标记、依赖表）
-│   ├── UiNode.java               # 节点树：Group / Rect / String / Image / Polygon / Row / Column / Grid / If / For
-│   └── UiExpr.java               # 受控表达式 AST（字面量、变量/字段读取、算术、比较、三元）
-├── compiler/
-│   ├── UiParser.java             # .ui XML 壳 + 表达式解析器
-│   ├── UiCompiler.java           # 解析结果 → 规范化 IR
-│   ├── UiIrCache.java            # 版本化、内容寻址的编译产物缓存
-│   ├── UiDependencyAnalyzer.java # 静态分析：识别 static 子树、props 依赖与 signal 依赖
-│   └── UiDeduplicator.java       # 基于规范化 IR 的 SHA-256 组件级去重池
-├── runtime/
-│   ├── UiSnapshot.java           # 从 VehicleExtension 拍平的不可变轻量数据快照
-│   ├── UiSignal.java             # 受控动态信号（time、cyclePhase、doorOpen、nextIndex 等）
-│   ├── UiEvaluator.java          # 无反射、受控作用域的纯函数求值器
-│   └── UiCacheKey.java           # 定义、资源版本、尺寸、依赖值
-└── render/
-    ├── UiResourceCache.java      # 全局只读 Font / BufferedImage 缓存
-    ├── UiTexturePool.java        # 跨车厢 / 跨列车共享的离屏贴图与 GPU 纹理池
-    ├── UiRenderer.java           # IR → AWT Graphics2D 绘制（含 static 底图与脏矩形重绘）
-    └── UiRenderScheduler.java    # 视距剔除 + 帧预算队列（Frame Budgeting）+ 局部上传
+普通资源包将 .mtrui 源码与字体、图片放入标准 assets 路径即可，游戏资源重载时自动编译并缓存。修改源文件后重新加载资源包。
+
+也可以独立分发包含所有导入组件的预编译 IR。在资源包根目录执行以下命令，输出文件必须是新文件。
+
+```sh
+java -cp /path/to/mod.jar org.mtr.mod.ui.UiCompiler assets my_pack:ui/door_lcd.mtrui assets/my_pack/ui/door_lcd.ir.json
 ```
 
----
+随后将清单中的 `ui` 改为 `my_pack:ui/door_lcd.ir.json`。字体和图片仍需包含在资源包中。IR 与编译器及表达式环境版本相关，升级运行时后需重新生成不兼容的 IR。
 
-## 四、核心机制详解
+### 命令行预览
 
-### 1. 不可变数据快照（替代直接暴露可变 `vehicle`）
-避免将大而可变、带方法调用的 `VehicleExtension` 直接传给 UI 表达式。按数据版本与可见性按需拍平为轻量的不可变快照 `UiSnapshot`：
+`UiTool` 接收 JSON 请求，`action` 支持 `check`、`preview` 和 `benchmark`。例如使用一个现成的 `my_pack:ui/clock.mtrui`（仅声明 `clock: Clock`）：
 
-- `route`: `{ id, name, zh, en, color, terminal, nextIndex, stationCount }`
-- `stations`: 不可变站点列表摘要
-- `status`: `{ speed, doorLeftOpen, doorRightOpen, atStation, direction }`
-- `car`: `{ index, count, reversed }`
-
-这样 `props` 对比可以退化为极廉价的字段相等 / 哈希比较。
-
-### 2. 三层更新分级（Static / Props / Signal）
-| 层级 | 判断依据 | 更新策略 |
-| :--- | :--- | :--- |
-| **`static`** | 编译期判定不引用任何 `props` 或 `signal` | 首次可见时光栅化；资源、尺寸及相关布局变化时失效 |
-| **`props` 纯组件** | 仅依赖显式输入参数 | 仅在实际依赖值变化时重新求值与绘制，结果按实际依赖值和渲染环境缓存并可跨车厢复用 |
-| **`signal` 动态节点** | 依赖 `time` / 脉冲 / 滚动偏移 / 切页等信号 | 仅标脏依赖该 `signal` 的子树，按包围盒做局部重绘 + 局部 `upload()` |
-
-### 3. 两层自动去重
-1. **定义级去重（`reload()` 阶段）**：
-   规范化 IR（去掉源文件名与注释，统一常量顺序）后计算 SHA-256。不同资源包或不同车型引用相同组件结构时，内存中只保留一份 `UiComponentIr`。
-2. **结果级去重（运行阶段）**：
-   `UiTexturePool` 按 (definitionHash, resourceGeneration, width, height, dependencyValues, renderSettings) 索引 GPU 纹理。哈希命中后核实实际键值相等。同一列车的 8 节车厢只有内容与渲染环境相同才共享一份纹理。动态信号更新已有纹理；相同离散动画相位可共享，禁止把连续时间值作为无界缓存键。按 CPU/native/GPU 字节数分别限额，使用引用计数和空闲淘汰，世界退出与 reload 释放资源。
-
-### 4. 帧预算与视距剔除（消除加载瞬间卡顿）
-- **自动刷新频率**：未指定 `maxFps` 时，根据实际依赖决定更新周期。静态内容仅初始化；站点、线路、门状态等离散数据变化触发更新；页码、时钟只在可见值变化时更新；滚动、闪烁等连续信号按动画需求和屏幕投影尺寸调度。首版以动画 10 Hz 上限作为可调的基准，远处小屏可继续降频。全局帧预算允许进一步延后，确保最新状态合并并公平调度。显式 `maxFps` 为上限，仍然跳过无变化的帧。
-- **自动视距剔除**：未指定 `cullDistance` 时，按槽位实际世界尺寸、摄像机投影尺寸、视锥及车辆详细渲染可见性判断。屏幕过小或车辆交由 DH 远景 LOD 时停止分配、更新及上传；近处可见时恢复最新状态。投影阈值采用可配置全局默认值并使用滞回，避免在边界重复创建。显式距离为额外上限，槽位仍受可见性与帧预算约束。
-- **惰性创建**：只有车厢首次进入渲染距离时才将初始化任务放入 `UiRenderScheduler`。
-- **帧预算分摊**：分别限制 CPU 光栅化任务、渲染线程提交时间和上传字节；允许大纹理分块或单个超预算任务取得进展，避免饥饿。后台任务仅接触不可变快照及 CPU 数据，GPU 操作由渲染线程完成；资源版本变化时丢弃过期结果。
-
-### 5. 局部脏矩形上传
-依托 `Group` / `Row` / `Column` 在布局阶段已算出的包围盒，使用新旧包围盒并集，清除旧像素并按绘制顺序重合成相交元素；布局变动时扩大脏区，只对相关区域重绘并用 `glTexSubImage2D` 局部上传，避免整张 `1600×400` 画布每帧全量拷贝。
-
----
-
-## 五、对 `vastsea-mtr` 现有代码的最小侵入接入点
-
-优先通过以下三个入口集成，根据实际 Mapping API、线程和生命周期验证调整：
-
-1. **`CustomResourceLoader.reload()`**
-   - 在读取 `mtr_custom_resources.json` 的同一回调中，将已解析的 `JsonObject` 直接交给 `VehicleUiSystem.loadFromManifest(jsonObject)`（只额外读取可选顶层字段 `vehicleUis`），**无需再多扫一遍资源包，也无需修改 `CustomResourcesSchema`**。
-   - 在 `reload()` 开头清理缓存时，调用 `VehicleUiSystem.clear()`。
-2. **`RenderVehicles`（车厢渲染入口）**
-   - 在车厢模型绘制完毕、已知变换矩阵处调用：
-     ```java
-     VehicleUiSystem.renderCarIfPresent(vehicleResource.getId(), vehicle, storedMatrixTransformations, carIndex);
-     ```
-   - 若该 `vehicleId` 未在 `VehicleUiSystem` 注册，仅做一次哈希表查询即直接 `return`，避免对现有 JS / 普通车辆创建快照或贴图。
-3. **帧调度与清理钩子**
-   - 在每帧渲染循环合适位置调用 `VehicleUiSystem.flushUploadBudget()` 执行有预算的异步/分帧纹理上传；
-   - 资源重载或断开世界时调用 `VehicleUiSystem.clear()` 释放 GPU 纹理与缓存。
-
-> 与现有架构风格完全一致：可以参考仓库内 `DistantHorizonsCompat`、`GpuObjCompat`、`LodModelCache` 的隔离挂载方式。
-
----
-
-## 六、编译器与中间代码缓存
-
-### Java 原生编译器是游戏端唯一编译入口
-
-现有 `jcm-js-debugger/src/uiCompiler.ts` 采用 Acorn 解析嵌入 JS，其 `Instruction` 实际是 JS 源码字符串和样式指令。直接搬运这层 IR 无法得到安全、可分析的 Java 表达式。保留已有 XML/类 JSX 语法、Import/If/For、Row/Column/Grid、编辑器高亮/格式化与旧版 JCM 后端；参考现有解析树、测试用例和布局语义，在 Java 侧建立一套规范 AST → 类型检查/依赖分析 → IR 的编译器。游戏加载资源包不需要 Node、Rhino 或其他 JS 引擎。
-
-```text
-.ui 源码 + 组件依赖
-    → Java Parser / 表达式 AST
-    → 类型及依赖分析、常量折叠
-    → 版本化 UI IR（节点、布局、表达式操作码、依赖表）
-    → Java evaluator / Graphics2D / GPU 提交
+```json
+{
+  "action": "preview",
+  "assets": "assets",
+  "entry": "my_pack:ui/clock.mtrui",
+  "width": 800,
+  "height": 200,
+  "snapshot": {
+    "clock": {"seconds": 5, "millis": 5000}
+  },
+  "output": "preview.png"
+}
 ```
 
-表达式库预研采用可替换评估接口。EvalEx 具备数组、结构、数值及纯函数扩展，且无外部运行时依赖，但 BigDecimal 与 JS 语义有差异；CEL 提供类型检查和受控语义，需测其 Java 依赖体积；JEXL 有权限和特性控制，需要严格限定对象读取与函数。先用真实线路图语法覆盖、依赖提取、沙箱负例、编译/求值基准和最终 JAR 增量判断是否采用。参考 [EvalEx](https://github.com/ezylang/EvalEx)、[CEL Java](https://github.com/cel-expr/cel-java) 和 [JEXL](https://commons.apache.org/proper/commons-jexl/)。若库无法输出可验证 AST 或与 DSL 的表达式语义不兼容，采用小型 Pratt 解析器及受控操作码。V1 不执行任意 JS 或 Java 方法。
+保存为 `request.json` 并运行：
 
-工具链采用同一 Java 编译及渲染核心：VS Code 插件通过 CLI 或常驻 Java 预览进程请求诊断、IR 和渲染结果，现有 TS 编译器继续生成旧 JCM 的 JS。用一组共享语法规范、golden fixtures 和诊断测试保证双后端的声明式子集一致。原有任意 Java/JS 表达式必须显式迁移到受控纯函数和快照字段。
+```sh
+java -Djava.awt.headless=true -cp /path/to/mod.jar org.mtr.mod.ui.UiTool request.json
+```
 
-### 中间代码缓存（推荐，按成本分级）
+预览快照必须包含入口声明的所有输入，记录类型使用与第 6 节相同的字段。可参考编辑器内置快照（`tools/mtrui-vscode/test-fixtures/demo.json`）。`fallbackAssets` 可指定额外资产目录或 ZIP。省略 `output` 时返回 Base64 PNG；使用 `check` 时无需尺寸和快照，仅验证编译。基准还可指定 `rounds`、`frames`、`stepMillis`，用于测量编译及光栅化。
 
-新增可选磁盘缓存，优先保存经过验证的、与世界状态无关的结构化 IR。V1 可使用紧凑 JSON，通过现有 Gson 实现；后续测出反序列化成为瓶颈才引入二进制。缓存不包含 JVM 字节码、运行时对象、GPU ID、字体像素或车辆状态。
+## 9. 编写性能友好的页面
 
-| 层级 | 键及失效 | 用途 |
-|---|---|---|
-| 编译内存缓存 | 编译器/IR/DSL 版本、规范化源及传递 Import 内容哈希、资源解析身份 | 同一 reload 内复用 AST/IR |
-| 磁盘 IR 缓存 | 完整编译输入指纹（含所有 Import 的最终资源标识、内容、编译选项及编译器版本） | 重启和资源重载跳过重复解析、依赖分析 |
-| 资源包预编译 IR | IR 内容、编译器与格式版本；校验结构及运行时资源引用 | 作者可使用 Java CLI 编译，独立发布单个 IR，无需源码 |
-| 像素/纹理缓存 | 定义、资源世代、尺寸、实际依赖值及渲染配置 | 减少稳态光栅化和上传；只在会话内保留 |
+- 默认最大刷新频率为 30 FPS，仅在依赖变化导致实际画面改变时重绘。无需为静态内容设置刷新计时器。
+- 语言轮播和整秒闪烁优先使用 `clock.seconds`；连续位置动画使用 `clock.millis`。远处、尺寸过小或不可见的屏幕自动降低更新频率或停止更新。
+- 相同内容的屏幕可共享纹理。局部变化可使用局部光栅化和纹理上传，大面积变化自动回退全量更新。
+- 使用 If 限制可见内容、Clip 限制滚动区域，并尽量使循环规模与实际线路站数相符。单个循环最大 1024 项，画布尺寸及表达式数量也受运行时限制。
+- 明确处理空列表、可空 ETA、无线路、到站、不同语言长度及缺失字体或资源。
 
-所有外部/磁盘 IR 都经过 schema、节点深度、循环次数、画布像素、操作码和引用边界校验。未知版本或损坏的内部缓存当作 miss；外部 IR 无效时隔离该 UI；临时文件写入后原子替换，限制文件大小、总字节数和淘汰策略。缓存清理、资源覆盖和编译器升级不得改变最终渲染结果；源码及依赖可读时重新编译。只将影响编译的资源纳入 IR 指纹，纹理/字体像素内容变化由渲染资源世代独立处理。首版先实现内存编译复用并记录冷/热编译耗时，再启用磁盘层；用 500 KiB 压缩 JAR 增量作为初始体积预算。磁盘 IR 缓存主要帮助资源重载，不能解决 OBJ 加载或持续纹理上传。
+扩展的播放最大 30 FPS，复用编译计划与字体资源；若画面无变化则继续显示上一帧。实际游戏帧率还取决于屏幕可见性和渲染预算。性能实测记录见 `docs/ui-p2-benchmark.md`。
 
-OBJ 另设源模型缓存，优先内存内容去重并验证解析线程安全；如果实际重启仍有明显 CPU 解析尖峰，再评估版本化几何中间缓存（模型资源内容、解析器版本、UV/法线处理等选项）。其生命周期与 UI IR 不同。
-
-## 七、分阶段落地计划
-
-1. **Phase 0 — 修正后基线与最小优化对照**：重复回调已修复。以单入口 VER3000 验证 LCD 变化检测、10 Hz 刷新预算、按需上传和资源生命周期；记录与原生路径共享的基准。OBJ 解析独立优化；DH + JCM 专用渲染器 shader 初始化缺陷已修复。
-2. **Phase 1 — Java 原生闭环**：确定 DSL 子集、表达式库选型、类型、IR 版本；实现 Java 源码编译、验证及完整画布渲染、接入资源清单和车厢槽位。至少迁移一个 VER3000 页面，和旧 JS 像素比对。
-3. **Phase 2 — 优化关键路径**：实际依赖分析、按变化重绘、离散动画刷新、跨车厢共享纹理、可见性、CPU/GPU 帧预算和有界缓存；测上传字节及帧时间是否接近 no-LCD 基线。先全量低频上传，必要时增加局部上传。
-4. **Phase 3 — 编译缓存和工具链**：内存编译复用、磁盘 IR 缓存的冷/热对照、版本与依赖失效验证；Java CLI 供预编译，VS Code 原生预览复用相同核心，并保留 TS→JS 兼容出口。
-5. **Phase 4 — 按实测扩展**：脏矩形、静态 GPU 元素、更多布局与动画；确认收益后再考虑紧凑二进制 IR。
-
----
-
-## 八、验证与基准建议
-
-迁移前后以修正后的八节编组、同一视角、相同 DH/GPU 实例化设置反复对照；包含停车、运行、进站及资源重载。分别比较原始修正版 JS、限频/变化检测 JS、Java 全量、Java 响应式、no-LCD。
-- **首次进入视距帧耗时（P99 / Max）**：验证帧预算与惰性创建是否消除尖峰；
-- **稳态每秒 `upload()` 次数与像素总量**：验证 `static`、`props` 缓存与局部上传效果；
-- **显存与贴图数量**：验证多车厢共享池（理想情况下 8 节车同内容仅占 1 份纹理）；
-- **现有 JS 车辆回归测试**：确认未配置 `vehicleUis` 的车辆渲染与行为与改前完全一致。
-
-- **编译缓存**：冷编译、内存命中、磁盘命中耗时与占用；修改 Import、资源覆盖、版本变化、损坏缓存后结果一致。
-- **模型加载**：每个源 OBJ 解析次数、首次可见 P99/Max、堆及显存；与 LCD 基准分别记录。
+示例资源位于 `docs/examples/vehicle-lcd/`（SP1900）和 `docs/examples/ver3000-lcd/`（VER3000），可用来比较车门状态、双语轮播、线路图、换乘徽标和到站页面。
