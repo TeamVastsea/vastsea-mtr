@@ -26,7 +26,7 @@ public class UiCompilerTest {
 		final UiPage first = compiler.load(ENTRY, sources::get);
 		final UiPage.Instance instance = first.new Instance();
 		final Map<String, Object> data = new HashMap<>();
-		data.put("route", Collections.singletonMap("name", UiDisplay.translate("甲|A||备注")));
+		data.put("route", Collections.singletonMap("name", UiInputs.translate("甲|A||备注")));
 		data.put("clock", Collections.singletonMap("seconds", 0L));
 		final List<List<Object>> initial = instance.evaluate(data, 64, 24);
 		assertEquals("甲", initial.get(1).get(4));
@@ -64,7 +64,7 @@ public class UiCompilerTest {
 		final UiPage page = compiler.load(ENTRY, id -> "<UI params=\"stations: List<Station>\">" +
 				"<For each=\"station\" index=\"i\" of={stations}><If test={i < 2}>" +
 				"<String position={[i * 20, 12]}>{station.name.raw}</String></If></For></UI>");
-		final List<?> stops = Arrays.asList(Collections.singletonMap("name", UiDisplay.translate("A")), Collections.singletonMap("name", UiDisplay.translate("B")));
+		final List<?> stops = Arrays.asList(Collections.singletonMap("name", UiInputs.translate("A")), Collections.singletonMap("name", UiInputs.translate("B")));
 		final List<List<Object>> result = page.new Instance().evaluate(Collections.singletonMap("stations", stops), 64, 24);
 		assertEquals(2, result.size());
 		assertEquals("B", result.get(1).get(4));
@@ -101,7 +101,7 @@ public class UiCompilerTest {
 		final UiPage page = compiler.load(ENTRY, id -> "<UI params=\"route\"><Type name=\"LabelData\" fields=\"text: String, count: Int\"/>" +
 				"<Let name=\"label: LabelData\" value={{'text': route.name.raw.split('|')[0], 'count': 2}}/>" +
 				"<Let name=\"desc: String?\" value={route.name.description}/><String>前往 {label.text} ({label.count}) {desc != null ? desc : ''}</String></UI>");
-		final Map<String, Object> snapshot = Collections.singletonMap("route", Collections.singletonMap("name", UiDisplay.translate("甲|A")));
+		final Map<String, Object> snapshot = Collections.singletonMap("route", Collections.singletonMap("name", UiInputs.translate("甲|A")));
 		assertEquals("前往 甲 (2) ", page.new Instance().evaluate(snapshot, 64, 24).get(0).get(4));
 		compiler.flush();
 		final String bundle = page.export();
@@ -211,14 +211,14 @@ public class UiCompilerTest {
 			}
 		}));
 		final Map<String, Object> route = new HashMap<>();
-		route.put("name", UiDisplay.translate("一號線|Line 1"));
-		route.put("terminal", UiDisplay.translate("終點|Terminus"));
-		route.put("currentStation", UiDisplay.translate("本站|Current"));
-		route.put("nextStation", UiDisplay.translate("下一站|Next"));
+		route.put("name", UiInputs.translate("一號線|Line 1"));
+		route.put("terminal", UiInputs.translate("終點|Terminus"));
+		route.put("currentStation", UiInputs.translate("本站|Current"));
+		route.put("nextStation", UiInputs.translate("下一站|Next"));
 		route.put("nextIndex", 1L);
 		route.put("color", "#336699");
 		final Map<String, Object> transfer = new HashMap<>();
-		transfer.put("name", UiDisplay.translate("二號線|Line 2"));
+		transfer.put("name", UiInputs.translate("二號線|Line 2"));
 		transfer.put("color", "#884422");
 		route.put("interchanges", Collections.singletonList(transfer));
 		final Map<String, Object> status = new HashMap<>();
@@ -233,7 +233,7 @@ public class UiCompilerTest {
 		data.put("route", route);
 		data.put("status", status);
 		data.put("clock", clock);
-		data.put("stations", Arrays.asList(Collections.singletonMap("name", UiDisplay.translate("本站|Current")), Collections.singletonMap("name", UiDisplay.translate("下一站|Next"))));
+		data.put("stations", Arrays.asList(Collections.singletonMap("name", UiInputs.translate("本站|Current")), Collections.singletonMap("name", UiInputs.translate("下一站|Next"))));
 		final UiPage.Instance instance = page.new Instance();
 		final List<List<Object>> commands = instance.evaluate(data, 1200, 300);
 		assertEquals(0xFF336699, UiPage.paint(commands, 1200, 300).getRGB(0, 0));
@@ -268,10 +268,10 @@ public class UiCompilerTest {
 		}));
 		final Map<String, Object> route = new HashMap<>();
 		route.put("id", 1L);
-		route.put("name", UiDisplay.translate("一號線|Line 1"));
-		route.put("terminal", UiDisplay.translate("終點|Terminus"));
-		route.put("currentStation", UiDisplay.translate("本站|Current"));
-		route.put("nextStation", UiDisplay.translate("下一站|Next"));
+		route.put("name", UiInputs.translate("一號線|Line 1"));
+		route.put("terminal", UiInputs.translate("終點|Terminus"));
+		route.put("currentStation", UiInputs.translate("本站|Current"));
+		route.put("nextStation", UiInputs.translate("下一站|Next"));
 		route.put("stationCount", 6L);
 		route.put("nextIndex", 1L);
 		route.put("color", "#336699");
@@ -282,9 +282,9 @@ public class UiCompilerTest {
 		for (long i = 0; i < 6; i++) {
 			final Map<String, Object> station = new HashMap<>();
 			station.put("id", i);
-			station.put("name", UiDisplay.translate("站 " + i + "|Station " + i));
+			station.put("name", UiInputs.translate("站 " + i + "|Station " + i));
 			final Map<String, Object> interchange = new HashMap<>();
-			interchange.put("name", UiDisplay.translate("中央綫|Chung Yang Line||ZY"));
+			interchange.put("name", UiInputs.translate("中央綫|Chung Yang Line||ZY"));
 			interchange.put("color", "#ff8000");
 			interchange.put("station", station.get("name"));
 			station.put("interchanges", i == 1 ? Collections.singletonList(interchange) : Collections.emptyList());

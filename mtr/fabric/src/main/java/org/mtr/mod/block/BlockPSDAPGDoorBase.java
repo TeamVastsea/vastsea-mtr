@@ -51,6 +51,7 @@ public abstract class BlockPSDAPGDoorBase extends BlockPSDAPGBase implements Blo
 	@Nonnull
 	@Override
 	public ActionResult onUse2(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
+		if (PlatformDoorSettings.open(world, pos, player)) return ActionResult.SUCCESS;
 		return IBlock.checkHoldingBrush(world, player, () -> {
 			final boolean unlocked = IBlock.getStatePropertySafe(state, UNLOCKED);
 			for (int y = -1; y <= 1; y++) {

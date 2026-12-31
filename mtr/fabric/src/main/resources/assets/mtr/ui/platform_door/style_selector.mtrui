@@ -1,0 +1,43 @@
+<UI params="selection: PlatformStyleSelection">
+    <Import name="InventoryPanel" source="mtr:ui/gui/inventory_panel.mtrui"/>
+    <Import name="Button" source="mtr:ui/gui/button.mtrui"/>
+    <InventoryPanel/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 16" color="#404040" fontSize="10">{selection.title}</String>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 30" color="#606060" fontSize="9" maxWidth="344">{selection.current}</String>
+    <Rect position="8 36" size="344 20" color="#a0a0a0"/>
+    <Rect position="9 37" size="342 18" color="black"/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="13 50" color="#a0a0a0" fontSize="9" maxWidth="330">{selection.searchLabel}</String>
+    <Rect position="8 60" size="344 144" color="#999999"/>
+    <Rect position="9 61" size="342 142" color="#dddddd"/>
+    <For each="row" of={selection.rows}>
+        <If test={row.category}>
+            <Rect position={[9,row.y+1]} size="320 13" color="#b0b0b0"/>
+            <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position={[14,row.y+10]} color="#404040" fontSize="9">{row.name}</String>
+        </If>
+        <If test={!row.category}>
+            <Let name="action" value={'choose:' + row.id}/>
+            <Let name="previewAction" value={'preview:' + row.id}/>
+            <Rect position={[10,row.y+1]} size="318 28" color={row.selected ? '#e7e7e7' : '#c6c6c6'}/>
+            <Rect position={[13,row.y+4]} size="76 22" color="#777777"/>
+            <Rect position={[14,row.y+5]} size="74 20" color="white"/>
+            <Hit position={[14,row.y+5]} size="74 20" action={previewAction}/>
+            <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position={[94,row.y+12]} color="#404040" fontSize="9" maxWidth="157">{row.name}</String>
+            <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position={[94,row.y+23]} color="#686868" fontSize="8" maxWidth="157">{row.id}</String>
+            <If test={row.selected}>
+                <Image position={[256,row.y+5]} size="68 20" source="minecraft:textures/gui/widgets.png" sourceSize="256 256" sourceArea="0 46 200 20" slice="3 14"/>
+                <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" shadow="true" position={[290,row.y+19]} align="center" color="#a0a0a0" fontSize="9" maxWidth="60">{selection.selectedLabel}</String>
+            </If>
+            <If test={!row.selected}>
+                <Button position={[256,row.y+5]} size="68 20" buttonWidth={68} label={selection.chooseLabel} action={action} hovered={selection.hover == action} selected={false}/>
+            </If>
+        </If>
+    </For>
+    <If test={selection.rows.size() == 0}>
+        <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="170 132" align="center" color="#606060" fontSize="9">{selection.emptyLabel}</String>
+    </If>
+    <Rect position="334 81" size="14 98" color="#9a9a9a"/>
+    <Rect position={[335,82 + (selection.maxScroll == 0 ? 0 : selection.scroll * 76 / selection.maxScroll)]} size="12 20" color="#eeeeee"/>
+    <Button position="331 61" size="20 20" buttonWidth={20} label="▲" action="scroll_up" hovered={selection.hover == 'scroll_up'} selected={false}/>
+    <Button position="331 181" size="20 20" buttonWidth={20} label="▼" action="scroll_down" hovered={selection.hover == 'scroll_down'} selected={false}/>
+    <Button position="110 211" size="140 20" buttonWidth={140} label={selection.backLabel} action="back" hovered={selection.hover == 'back'} selected={false}/>
+</UI>

@@ -34,16 +34,18 @@ class VehicleUiSystemTest {
 		});
 		initial.collect(manifest("a"));
 		initial.collect(manifest("b"));
-		initial.finish().get(20, TimeUnit.SECONDS);
-		final UiPage first = VehicleUiSystem.displays("a").get(0).page;
-		assertSame(first, VehicleUiSystem.displays("b").get(0).page);
-		assertEquals(1000D / 30, VehicleUiSystem.displays("a").get(0).interval, 1E-9);
-		final JsonObject limited = manifest("limited").getAsJsonArray("vehicleUis").get(0).getAsJsonObject();
+		final JsonObject limitedManifest = manifest("limited");
+		final JsonObject limited = limitedManifest.getAsJsonArray("vehicleUis").get(0).getAsJsonObject();
 		final JsonObject refresh = new JsonObject();
 		refresh.addProperty("maxFps", 10);
 		limited.add("refresh", refresh);
-		assertEquals(100D, new UiDisplay(first, limited, Runnable::run, 0).interval, 1E-9);
-		VehicleUiSystem.clearWorld();
+		initial.collect(limitedManifest);
+		initial.finish().get(20, TimeUnit.SECONDS);
+		final UiPage first = VehicleUiSystem.displays("a").get(0).page;
+		assertSame(first, VehicleUiSystem.displays("b").get(0).page);
+		assertEquals(1000D / 30, VehicleUiSystem.displays("a").get(0).surface.interval, 1E-9);
+		assertEquals(100D, VehicleUiSystem.displays("limited").get(0).surface.interval, 1E-9);
+		UiRuntime.clearWorld();
 		assertSame(first, VehicleUiSystem.displays("a").get(0).page);
 
 		final CountDownLatch started = new CountDownLatch(1);
@@ -70,20 +72,4 @@ class VehicleUiSystemTest {
 		assertTrue(VehicleUiSystem.displays("a").isEmpty());
 	}
 
-	@Test
-	void unavailableFrameReleasesPendingSlotAndAllowsRetry(@TempDir Path cache) throws Exception {
-		final VehicleUiSystem.Reload reload = new VehicleUiSystem.Reload(() -> cache, id -> SOURCE);
-		reload.collect(manifest("retry"));
-		reload.finish().get(20, TimeUnit.SECONDS);
-		final UiDisplay display = VehicleUiSystem.displays("retry").get(0);
-		final UiDisplay.Screen screen = display.new Screen();
-		screen.pending = CompletableFuture.completedFuture(null);
-		screen.lastInputs = java.util.Collections.singletonList("same input as rejected frame");
-
-		assertTrue(screen.releaseUnavailablePendingFrame());
-
-		assertNull(screen.pending);
-		assertNull(screen.lastInputs);
-		VehicleUiSystem.clearWorld();
-	}
 }

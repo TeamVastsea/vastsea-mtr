@@ -57,6 +57,7 @@ public class DynamicTextureCache implements IGui {
 	 * Mark all dynamic textures to be redrawn.
 	 */
 	public void refresh() {
+		org.mtr.mod.ui.PlatformUiSystem.invalidateData();
 		Init.LOGGER.debug("Refreshing dynamic resources; {} textures in memory; {} textures queued to be destroyed", dynamicResources.size(), deletedResources.size());
 		dynamicResources.values().forEach(dynamicResource -> dynamicResource.needsRefresh = true);
 		generatingResources.clear();

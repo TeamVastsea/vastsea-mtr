@@ -1,0 +1,9 @@
+<UI params="platform: PlatformDisplay">
+    <Rect color="white"/>
+    <If test={platform.nameSecondary == ''}>
+        <String position={[platform.width / 2, platform.height * 2 / 3]} fontSize={platform.height / 2} maxWidth={platform.width * 9 / 10} align="center" color="black" font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{platform.namePrimary}</String>
+    </If>
+    <If test={platform.nameSecondary != ''}>
+        <String position={[platform.width / 2, platform.height * 2 / 3]} fontSize={platform.height / 2} maxWidth={platform.width * 9 / 10} align="center" color="black" font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{platform.namePrimary} | {platform.nameSecondary}</String>
+    </If>
+</UI>

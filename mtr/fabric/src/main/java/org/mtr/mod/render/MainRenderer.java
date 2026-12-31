@@ -19,7 +19,7 @@ import org.mtr.mod.data.ArrivalsCacheClient;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.entity.EntityRendering;
 import org.mtr.mod.generated.lang.TranslationProvider;
-import org.mtr.mod.ui.VehicleUiSystem;
+import org.mtr.mod.ui.UiRuntime;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -106,7 +106,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 			lastRenderedMillis = InitClient.getGameMillis();
 			WORKER_THREAD.start();
 			DynamicTextureCache.instance.tick();
-			VehicleUiSystem.tick();
+			UiRuntime.tick(timerMillis);
 			// Tick the riding cool down (dismount player if they are no longer riding a vehicle) and store the player offset cache
 			VehicleRidingMovement.tick();
 			ArrivalsCacheClient.INSTANCE.tick();
@@ -127,6 +127,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		RenderLifts.render(millisElapsed, cameraShakeOffset);
 		RenderRails.render();
 		GpuObjDebugStats.scheduleDiagnosticRender();
+		if (!renderingShadows) UiRuntime.finishFrame(timerMillis);
 		flushRenders(graphicsHolder, offset, gpuObjSupported);
 		if (!vehiclesDeferred) {
 			GpuObjDebugStats.finishFrame();
@@ -139,6 +140,7 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 		final boolean gpuObjSupported = GpuObjCompat.isSupported();
 		if (gpuObjSupported) GpuObjRenderer.INSTANCE.beginFrame(cameraPosition, graphicsHolder, false);
 		RenderVehicles.render(millisElapsed, player.getPos().subtract(cameraPosition));
+		UiRuntime.finishFrame(timerMillis);
 		flushRenders(graphicsHolder, cameraPosition, gpuObjSupported);
 		GpuObjDebugStats.finishFrame();
 	}

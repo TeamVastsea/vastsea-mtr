@@ -2,6 +2,7 @@ package org.mtr.mod.render;
 
 import org.mtr.mapping.holder.*;
 import org.mtr.mod.Init;
+import org.mtr.mod.ui.PlatformUiSystem;
 import org.mtr.mod.block.BlockPSDAPGDoorBase;
 import org.mtr.mod.block.BlockPSDAPGGlassEndBase;
 import org.mtr.mod.block.BlockPSDTop;
@@ -94,11 +95,14 @@ public class RenderPSDTop extends RenderRouteBase<BlockPSDTop.BlockEntity> {
 	}
 
 	@Override
-	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light) {
+	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light, String style, double projected) {
 		final boolean isNotPersistent = IBlock.getStatePropertySafe(state, BlockPSDTop.PERSISTENT) == BlockPSDTop.EnumPersistent.NONE;
 		final boolean airLeft = isNotPersistent && IBlock.getStatePropertySafe(state, BlockPSDTop.AIR_LEFT);
 		final boolean airRight = isNotPersistent && IBlock.getStatePropertySafe(state, BlockPSDTop.AIR_RIGHT);
-		MainRenderer.scheduleRender(DynamicTextureCache.instance.getColorStrip(platformId).identifier, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
+		final Identifier strip = PlatformUiSystem.hasDisplay(style, PlatformUiSystem.COLOR_STRIP) ?
+				PlatformUiSystem.texture(style, PlatformUiSystem.COLOR_STRIP, platformId, 0, 1, projected) :
+				DynamicTextureCache.instance.getColorStrip(platformId).identifier;
+		if (strip != null) MainRenderer.scheduleRender(strip, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
 			storedMatrixTransformations.transform(graphicsHolder, offset);
 			IDrawing.drawTexture(graphicsHolder, airLeft ? 0.625F : 0, COLOR_STRIP_START, 0, airRight ? 0.375F : 1, COLOR_STRIP_END, 0, facing, color, light);
 			if (airLeft) {

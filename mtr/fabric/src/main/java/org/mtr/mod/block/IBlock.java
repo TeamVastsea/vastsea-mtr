@@ -196,6 +196,23 @@ public interface IBlock {
 			this.name = name;
 		}
 
+		boolean hasLeftConnection() {
+			return this == RIGHT || this == MIDDLE;
+		}
+
+		boolean hasRightConnection() {
+			return this == LEFT || this == MIDDLE;
+		}
+
+		boolean needsConnection(@Nullable EnumSide left, @Nullable EnumSide right) {
+			return left != null && (!hasLeftConnection() || !left.hasRightConnection()) ||
+					right != null && (!hasRightConnection() || !right.hasLeftConnection());
+		}
+
+		static EnumSide fromConnections(boolean left, boolean right) {
+			return left ? right ? MIDDLE : RIGHT : right ? LEFT : SINGLE;
+		}
+
 		@Nonnull
 		@Override
 		public String asString2() {

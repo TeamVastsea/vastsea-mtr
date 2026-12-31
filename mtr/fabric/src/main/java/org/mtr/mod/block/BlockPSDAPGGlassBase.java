@@ -11,14 +11,8 @@ public abstract class BlockPSDAPGGlassBase extends BlockPSDAPGBase {
 	@Nonnull
 	@Override
 	public ActionResult onUse2(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-		return IBlock.checkHoldingBrush(world, player, () -> {
-			for (int y = -1; y <= 1; y++) {
-				final BlockState scanState = world.getBlockState(pos.up(y));
-				if (state.isOf(scanState.getBlock())) {
-					connectGlass(world, pos.up(y), scanState);
-				}
-			}
-		});
+		if (PlatformDoorSettings.open(world, pos, player)) return ActionResult.SUCCESS;
+		return IBlock.checkHoldingBrush(world, player, () -> connectAdjacentGlass(world, pos, true));
 	}
 
 	@Override
@@ -28,58 +22,46 @@ public abstract class BlockPSDAPGGlassBase extends BlockPSDAPGBase {
 		properties.add(SIDE_EXTENDED);
 	}
 
-	private void connectGlass(World world, BlockPos pos, BlockState state) {
-		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
+	/** Connect missing horizontal edges on both halves of the glass. Shift-brush can also repair stale edges. */
+	static boolean connectAdjacentGlass(World world, BlockPos pos, boolean force) {
+		final BlockState initial = world.getBlockState(pos);
+		if (!(initial.getBlock().data instanceof BlockPSDAPGGlassBase)) return false;
 
-		final BlockPos leftPos = pos.offset(facing.rotateYCounterclockwise());
-		final BlockState leftState = world.getBlockState(leftPos);
-		final boolean leftValid = state.isOf(leftState.getBlock());
-
-		if (leftValid) {
-			final EnumSide side = IBlock.getStatePropertySafe(leftState, SIDE_EXTENDED);
-			EnumSide newLeftSide;
-
-			if (side == EnumSide.RIGHT) {
-				newLeftSide = EnumSide.MIDDLE;
-			} else if (side == EnumSide.SINGLE) {
-				newLeftSide = EnumSide.LEFT;
-			} else {
-				newLeftSide = side;
+		final Direction facing = IBlock.getStatePropertySafe(initial, FACING);
+		final BlockPos lower = IBlock.getStatePropertySafe(initial, HALF) == DoubleBlockHalf.UPPER ? pos.down() : pos;
+		boolean connected = false;
+		for (int y = 0; y < 2; y++) {
+			final BlockPos member = lower.up(y);
+			final BlockState state = world.getBlockState(member);
+			if (state.isOf(initial.getBlock()) && IBlock.getStatePropertySafe(state, FACING) == facing &&
+					IBlock.getStatePropertySafe(state, HALF) == (y == 0 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER)) {
+				connected |= connectGlass(world, member, state, facing, force);
 			}
-
-			world.setBlockState(leftPos, leftState.with(new Property<>(SIDE_EXTENDED.data), newLeftSide));
 		}
+		return connected;
+	}
 
-		final BlockPos rightPos = pos.offset(facing.rotateYClockwise());
-		final BlockState rightState = world.getBlockState(rightPos);
-		final boolean rightValid = state.isOf(rightState.getBlock());
+	private static boolean connectGlass(World world, BlockPos pos, BlockState state, Direction facing, boolean force) {
+		final BlockPos leftPos = pos.offset(facing.rotateYCounterclockwise()), rightPos = pos.offset(facing.rotateYClockwise());
+		final BlockState leftState = world.getBlockState(leftPos), rightState = world.getBlockState(rightPos);
+		final EnumSide current = IBlock.getStatePropertySafe(state, SIDE_EXTENDED);
+		final EnumSide left = compatible(state, leftState, facing) ? IBlock.getStatePropertySafe(leftState, SIDE_EXTENDED) : null;
+		final EnumSide right = compatible(state, rightState, facing) ? IBlock.getStatePropertySafe(rightState, SIDE_EXTENDED) : null;
+		final boolean needsConnection = current.needsConnection(left, right);
+		if (!force && !needsConnection) return false;
 
-		if (rightValid) {
-			final EnumSide side = IBlock.getStatePropertySafe(rightState, SIDE_EXTENDED);
-			EnumSide newRightSide;
+		if (left != null) setSide(world, leftPos, leftState, left, EnumSide.fromConnections(left.hasLeftConnection(), true));
+		if (right != null) setSide(world, rightPos, rightState, right, EnumSide.fromConnections(true, right.hasRightConnection()));
+		setSide(world, pos, state, current, EnumSide.fromConnections(left != null, right != null));
+		return needsConnection;
+	}
 
-			if (side == EnumSide.LEFT) {
-				newRightSide = EnumSide.MIDDLE;
-			} else if (side == EnumSide.SINGLE) {
-				newRightSide = EnumSide.RIGHT;
-			} else {
-				newRightSide = side;
-			}
+	private static boolean compatible(BlockState state, BlockState neighbor, Direction facing) {
+		return state.isOf(neighbor.getBlock()) && IBlock.getStatePropertySafe(neighbor, FACING) == facing &&
+				IBlock.getStatePropertySafe(neighbor, HALF) == IBlock.getStatePropertySafe(state, HALF);
+	}
 
-			world.setBlockState(rightPos, rightState.with(new Property<>(SIDE_EXTENDED.data), newRightSide));
-		}
-
-		EnumSide newSide;
-		if (leftValid && rightValid) {
-			newSide = EnumSide.MIDDLE;
-		} else if (leftValid) {
-			newSide = EnumSide.RIGHT;
-		} else if (rightValid) {
-			newSide = EnumSide.LEFT;
-		} else {
-			newSide = EnumSide.SINGLE;
-		}
-
-		world.setBlockState(pos, state.with(new Property<>(SIDE_EXTENDED.data), newSide));
+	private static void setSide(World world, BlockPos pos, BlockState state, EnumSide oldSide, EnumSide newSide) {
+		if (oldSide != newSide) world.setBlockState(pos, state.with(new Property<>(SIDE_EXTENDED.data), newSide));
 	}
 }

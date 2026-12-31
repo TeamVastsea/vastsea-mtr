@@ -1,0 +1,5 @@
+<UI params="label: String, action: String, buttonWidth: Int, hovered: Boolean, selected: Boolean">
+    <Image source="minecraft:textures/gui/widgets.png" sourceSize="256 256" sourceArea={[0, hovered || selected ? 86 : 66, 200, 20]} slice="3 14"/>
+    <String position={[buttonWidth / 2, 14]} font="mtr:font/noto-serif-cjk-tc-semibold.ttf" fontSize="9" native="true" shadow="true" align="center" maxWidth={buttonWidth - 8} color={hovered || selected ? '#ffffa0' : '#ffffff'}>{label}</String>
+    <Hit size={[buttonWidth, 20]} action={action}/>
+</UI>

@@ -1,0 +1,23 @@
+<UI params="settings: PlatformSettings">
+    <Import name="InventoryPanel" source="mtr:ui/gui/inventory_panel.mtrui"/>
+    <Import name="Button" source="mtr:ui/gui/button.mtrui"/>
+    <Let name="actions" value={['none', 'left', 'right', 'both']}/>
+    <InventoryPanel/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 16" color="#404040" fontSize="10">{settings.title}</String>
+
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 34" color="#404040" fontSize="9">{settings.styleLabel}</String>
+    <Rect position="8 40" size="230 20" color="#a0a0a0"/>
+    <Rect position="9 41" size="228 18" color="black"/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" shadow="true" position="123 54" align="center" color="white" fontSize="9" maxWidth="220">{settings.style}</String>
+    <Hit position="8 40" size="230 20" action="choose_style"/>
+    <Button position="242 40" size="70 20" buttonWidth={70} label={settings.chooseLabel} action="choose_style" hovered={settings.hover == 'choose_style'} selected={false}/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="160 71" align="center" color="#606060" fontSize="8" maxWidth="300">{settings.styleId} · {settings.index}/{settings.count}</String>
+
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 86" color="#404040" fontSize="9">{settings.directionLabel}</String>
+    <For each="label" index="i" of={settings.choices}>
+        <Button position={[8 + i * 77, 92]} size="73 20" buttonWidth={73} label={label} action={actions[i]} hovered={settings.hover == actions[i]} selected={settings.direction == i}/>
+    </For>
+
+    <Button position="16 131" size="140 20" buttonWidth={140} label={settings.cancelLabel} action="cancel" hovered={settings.hover == 'cancel'} selected={false}/>
+    <Button position="164 131" size="140 20" buttonWidth={140} label={settings.saveLabel} action="save" hovered={settings.hover == 'save'} selected={false}/>
+</UI>

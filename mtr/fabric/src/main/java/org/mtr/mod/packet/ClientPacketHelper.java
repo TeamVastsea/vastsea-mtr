@@ -73,6 +73,10 @@ public final class ClientPacketHelper {
 		}
 	}
 
+	public static void openPlatformDoorSettings(BlockPos pos, String style, int direction, boolean apg) {
+		MinecraftClient.getInstance().openScreen(new Screen(new org.mtr.mod.ui.PlatformDoorConfigScreen(pos, style, direction, apg)));
+	}
+
 	public static void openPIDSConfigScreen(BlockPos blockPos, int maxArrivals) {
 		getBlockEntity(blockPos, blockEntity -> {
 			if (blockEntity.data instanceof BlockPIDSBase.BlockEntityBase) {

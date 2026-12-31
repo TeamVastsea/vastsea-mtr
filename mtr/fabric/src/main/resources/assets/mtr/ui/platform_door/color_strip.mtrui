@@ -1,0 +1,5 @@
+<UI params="platform: PlatformDisplay">
+    <For each="color" index="i" of={platform.colors}>
+        <Rect position={[0, i * platform.height / platform.colors.size()]} size={[platform.width, (i + 1) * platform.height / platform.colors.size() - i * platform.height / platform.colors.size()]} color={color}/>
+    </For>
+</UI>

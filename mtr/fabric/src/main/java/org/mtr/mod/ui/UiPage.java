@@ -17,6 +17,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.*;
 import java.util.List;
+import java.util.function.Function;
 
 final class UiPage {
 	final String entry;
@@ -40,6 +41,17 @@ final class UiPage {
 		inputs.retainAll(root.parameters);
 		for (Set<String> paths : root.dependencies) {
 			for (String path : paths) if (inputs.contains(path.split("\\.", 2)[0])) dependencies.add(path);
+		}
+	}
+
+	/** Check the entry against the typed inputs provided by its render host. */
+	void validateHostInputs(Function<String, String> hostType) {
+		final UiComponent root = files.get(entry);
+		for (String input : root.parameters) {
+			final String type = input.equals("clock") ? "Clock" : hostType.apply(input);
+			if (type == null || type.isEmpty() || !root.types.accepts(root.variables.get(input), root.types.type(type), root.types)) {
+				throw new IllegalArgumentException("Invalid UI host input " + input);
+			}
 		}
 	}
 
@@ -194,10 +206,18 @@ final class UiPage {
 					visit(file, element, new HashMap<>(scope), left, top, w, h, childPath, childFlow);
 					if (clip) commands.add(Collections.singletonList("EndClip"));
 					if (rotate != 0) commands.add(Collections.singletonList("EndClip"));
+				} else if (tag.equals("Hit")) {
+					commands.add(Arrays.asList(tag, left, top, String.valueOf(value(file, element.getAttribute("action"), scope)), w, h));
 				} else if (tag.equals("Image")) {
 					final Object image = assets.get("image:" + resolve(file, element.getAttribute("source")));
 					if (!(image instanceof BufferedImage)) throw new IllegalArgumentException("Missing image " + element.getAttribute("source"));
-					commands.add(Arrays.asList(tag, left, top, image, w, h));
+					if (element.hasAttribute("sourceArea")) {
+						final BufferedImage bitmap = (BufferedImage) image;
+						final int[] area = vector(value(file, element.getAttribute("sourceArea"), scope), 0, 0);
+						final int[] atlas = vector(value(file, element.getAttribute("sourceSize"), scope), bitmap.getWidth(), bitmap.getHeight());
+						final int[] slice = vector(value(file, element.getAttribute("slice"), scope), 0, 0);
+						UiImage.append(commands, bitmap, left, top, w, h, area, atlas, slice);
+					} else commands.add(Arrays.asList(tag, left, top, image, w, h));
 				} else if (tag.equals("Polygon")) {
 					final Object points = value(file, element.getAttribute("points"), scope);
 					if (!(points instanceof List) || ((List<?>) points).size() < 3 || ((List<?>) points).size() > 256) throw new IllegalArgumentException("Invalid Polygon points");
@@ -218,8 +238,14 @@ final class UiPage {
 						final Object font = value(file, element.getAttribute("fontSize"), scope);
 						final String fontPath = element.getAttribute("font");
 						final Object fontAsset = fontPath.isEmpty() ? null : assets.get("font:" + resolve(file, fontPath));
-						commands.add(Arrays.asList(tag, left, top, color, String.valueOf(text), font,
-								value(file, element.getAttribute("align"), scope), fontAsset, fontPath.isEmpty() ? "" : resolve(file, fontPath), number(value(file, element.getAttribute("maxWidth"), scope), 0)));
+						final List<Object> command = Arrays.asList(tag, left, top, color, String.valueOf(text), font,
+								value(file, element.getAttribute("align"), scope), fontAsset, fontPath.isEmpty() ? "" : resolve(file, fontPath), number(value(file, element.getAttribute("maxWidth"), scope), 0));
+						if (Boolean.parseBoolean(String.valueOf(value(file, element.getAttribute("native"), scope)))) {
+							final List<Object> nativeCommand = new ArrayList<>(command);
+							nativeCommand.add(true);
+							nativeCommand.add(Boolean.parseBoolean(String.valueOf(value(file, element.getAttribute("shadow"), scope))));
+							commands.add(nativeCommand);
+						} else commands.add(command);
 					}
 				} else {
 					final String child = resolve(file, files.get(file).imports.get(tag));
@@ -289,6 +315,7 @@ final class UiPage {
 				graphics.setComposite(AlphaComposite.SrcOver);
 			}
 			for (List<Object> cmd : commands) {
+				if ("Hit".equals(cmd.get(0))) continue;
 				if ("EndClip".equals(cmd.get(0))) {
 					graphics.dispose();
 					graphics = clips.pop();
@@ -308,7 +335,10 @@ final class UiPage {
 					continue;
 				}
 				if ("Image".equals(cmd.get(0))) {
-					graphics.drawImage((BufferedImage) cmd.get(3), left, top, (int) cmd.get(4), (int) cmd.get(5), null);
+					if (cmd.size() >= 10) {
+						graphics.drawImage((BufferedImage) cmd.get(3), left, top, left + (int) cmd.get(4), top + (int) cmd.get(5),
+								(int) cmd.get(6), (int) cmd.get(7), (int) cmd.get(8), (int) cmd.get(9), null);
+					} else graphics.drawImage((BufferedImage) cmd.get(3), left, top, (int) cmd.get(4), (int) cmd.get(5), null);
 					continue;
 				}
 				final String color = cmd.get(3).toString();
