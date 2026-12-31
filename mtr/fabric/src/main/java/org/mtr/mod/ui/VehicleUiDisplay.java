@@ -10,7 +10,6 @@ import org.mtr.libraries.com.google.gson.JsonElement;
 import org.mtr.libraries.com.google.gson.JsonObject;
 import org.mtr.mapping.holder.*;
 import org.mtr.mapping.mapper.GraphicsHolder;
-import org.mtr.mod.Init;
 import org.mtr.mod.client.IDrawing;
 import org.mtr.mod.client.MinecraftClientData;
 import org.mtr.mod.data.VehicleExtension;
@@ -20,45 +19,30 @@ import org.mtr.mod.render.QueuedRenderLayer;
 import org.mtr.mod.render.StoredMatrixTransformations;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 
-final class UiDisplay {
+import static org.mtr.mod.ui.UiInputs.translate;
+
+final class VehicleUiDisplay {
 	final UiPage page;
-	private final Executor worker;
-	private final int width, height;
-	final double interval;
+	final UiSurface<VehicleState> surface;
 	private final double cullDistance;
-	private final long generation;
-	private static final Deque<Screen> REQUESTS = new ArrayDeque<>();
-	private static final Deque<Screen> IN_FLIGHT = new ArrayDeque<>();
-	private static final int MAX_PENDING = 8;
-	private static final int MAX_SCREENS = 512;
-	private static int screenCount;
 	private final List<float[]> quads = new ArrayList<>();
-	private final Map<String, Screen> screens = new HashMap<>();
 	private final Map<SimplifiedRoute, List<Object>> stationCache = new IdentityHashMap<>();
 	private final boolean perCar;
 	private final boolean routeInterchanges;
-	private final boolean continuous;
 
-	UiDisplay(UiPage page, JsonObject config, Executor worker, long generation) {
-		this.generation = generation;
-		this.page = page;
-		this.worker = worker;
+	VehicleUiDisplay(UiRuntime.PreparedPage prepared, JsonObject config) {
+		page = prepared.page;
 		perCar = page.dependencies.stream().anyMatch(path -> path.equals("vehicle") || path.equals("car") || path.startsWith("car.") ||
 				path.equals("status") || path.equals("vehicle.status") || path.startsWith("vehicle.car") || path.contains("doorLeftOpen") || path.contains("doorRightOpen"));
-		continuous = page.dependencies.stream().anyMatch(path -> path.equals("clock") || path.equals("clock.millis") || path.endsWith(".speed"));
+		final boolean continuous = page.dependencies.stream().anyMatch(path -> path.endsWith(".speed"));
 		routeInterchanges = page.dependencies.stream().anyMatch(path -> path.equals("route") || path.startsWith("route.interchanges"));
 		final JsonArray size = config.getAsJsonArray("texSize");
-		width = size.get(0).getAsInt();
-		height = size.get(1).getAsInt();
-		if (width < 1 || height < 1 || width > 4096 || height > 4096 || width * height > 4194304) {
-			throw new IllegalArgumentException("Invalid vehicle UI texture size");
-		}
+		final int width = size.get(0).getAsInt();
+		final int height = size.get(1).getAsInt();
 		final JsonObject refresh = config.getAsJsonObject("refresh");
 		final int fps = refresh != null && refresh.has("maxFps") ? refresh.get("maxFps").getAsInt() : 30;
-		interval = 1000D / Math.max(1, Math.min(fps, 60));
+		surface = prepared.createSurface(width, height, fps, continuous, VehicleState::new, stationCache::clear);
 		cullDistance = refresh != null && refresh.has("cullDistance") ? refresh.get("cullDistance").getAsDouble() : Double.POSITIVE_INFINITY;
 		if (!(cullDistance > 0)) throw new IllegalArgumentException("Invalid UI cull distance");
 		final float modelYOffset = config.has("modelYOffset") ? config.get("modelYOffset").getAsFloat() : 0;
@@ -90,7 +74,7 @@ final class UiDisplay {
 
 	void render(VehicleExtension vehicle, StoredMatrixTransformations transform, int index, PositionAndRotation position, Vector3d camera, boolean left, boolean right) {
 		final String key = vehicle.getId() + "/" + (perCar ? index : 0);
-		final boolean existing = screens.containsKey(key);
+		final boolean existing = surface.hasInstance(key);
 		final MinecraftClient client = MinecraftClient.getInstance();
 		final Camera view = client.getGameRendererMapped().getCamera();
 		final Window window = client.getWindow();
@@ -123,29 +107,10 @@ final class UiDisplay {
 		}
 		if (visibleQuads.isEmpty()) return;
 
-		Screen screen = screens.get(key);
-		if (screen == null) {
-			if (screenCount >= MAX_SCREENS) return;
-			screen = new Screen();
-			screens.put(key, screen);
-			screenCount++;
-		}
 		final long now = MainRenderer.getTimerMillis();
-		screen.lastSeen = now;
-		if (screen.pending == null && due(now, screen.nextUpdate) && due(now, screen.nextSample) && (screen.lastInputs == null || !page.dependencies.isEmpty())) {
-			final double period = Math.max(interval, projectedSize < 12 ? 200 : projectedSize < 30 ? 100 : 0);
-			screen.nextSample = advance(screen.nextSample, now, period);
-			final Map<String, Object> snapshot = snapshot(vehicle, index, now, left, right, screen);
-			final List<Object> dependencies = UiDependencies.values(page.dependencies, snapshot);
-			if (!dependencies.equals(screen.lastInputs)) {
-				screen.request(snapshot, dependencies, period);
-			} else if (screen.requested != null) {
-				screen.requested = null;
-				REQUESTS.remove(screen);
-			}
-		}
-		if (screen.texture == null) return;
-		MainRenderer.scheduleRender(screen.texture.id, false, QueuedRenderLayer.INTERIOR, (graphics, offset) -> {
+		final Identifier texture = surface.sample(key, projectedSize, now, (state, inputs) -> snapshot(vehicle, index, now, left, right, state, inputs));
+		if (texture == null) return;
+		MainRenderer.scheduleRender(texture, false, QueuedRenderLayer.INTERIOR, (graphics, offset) -> {
 			transform.transform(graphics, offset);
 			for (float[] q : visibleQuads) {
 				// Pack/JCM order is top-left, bottom-left, bottom-right, top-right in
@@ -157,31 +122,14 @@ final class UiDisplay {
 		});
 	}
 
-	private static boolean due(long now, double deadline) {
-		return now >= (long) deadline;
-	}
-
-	// Keep the fractional cadence through millisecond timer rounding. After a delayed
-	// frame, restart from the current time rather than issuing a catch-up burst.
-	private static double advance(double deadline, long now, double period) {
-		return (deadline > 0 && Math.abs(now - deadline) <= 1 ? deadline : now) + period;
-	}
-
 	private static double edge(float[] quad, int a, int b) {
 		final double x = quad[a] - quad[b], y = quad[a + 1] - quad[b + 1], z = quad[a + 2] - quad[b + 2];
 		return Math.sqrt(x * x + y * y + z * z);
 	}
 
-	private Map<String, Object> snapshot(VehicleExtension vehicle, int index, long now, boolean left, boolean right, Screen screen) {
-		final Map<String, Object> inputs = new HashMap<>();
+	private void snapshot(VehicleExtension vehicle, int index, long now, boolean left, boolean right, VehicleState screen, Map<String, Object> inputs) {
 		final VehicleExtraData data = vehicle.vehicleExtraData;
 		final boolean atStation = !vehicle.isMoving() && data.getThisStationId() != 0 && data.getDoorMultiplier() > 0;
-		if (page.inputs.contains("clock")) {
-			final Map<String, Object> clock = new HashMap<>();
-			clock.put("seconds", now / 1000);
-			clock.put("millis", now);
-			inputs.put("clock", clock);
-		}
 		if (page.inputs.contains("route") || page.inputs.contains("stations")) {
 			final SimplifiedRoute route = MinecraftClientData.getInstance().simplifiedRouteIdMap.get(data.getThisRouteId());
 			if (page.inputs.contains("route")) {
@@ -204,7 +152,7 @@ final class UiDisplay {
 			}
 			if (page.inputs.contains("stations")) {
 				if (stationCache.size() > 64) stationCache.clear();
-				inputs.put("stations", route == null ? Collections.emptyList() : stationCache.computeIfAbsent(route, UiDisplay::stationSnapshot));
+				inputs.put("stations", route == null ? Collections.emptyList() : stationCache.computeIfAbsent(route, VehicleUiDisplay::stationSnapshot));
 			}
 		}
 		if (page.inputs.contains("status") || page.inputs.contains("vehicle") || page.inputs.contains("car")) {
@@ -234,10 +182,9 @@ final class UiDisplay {
 				inputs.put("vehicle", details);
 			}
 		}
-		return inputs;
 	}
 
-	private static List<Object> estimateArrivals(VehicleExtension vehicle, SimplifiedRoute route, int nextIndex, Screen screen) {
+	private static List<Object> estimateArrivals(VehicleExtension vehicle, SimplifiedRoute route, int nextIndex, VehicleState screen) {
 		if (screen.pathIdentity != vehicle.vehicleExtraData.immutablePath) {
 			screen.pathIdentity = vehicle.vehicleExtraData.immutablePath;
 			screen.platformStops.clear();
@@ -306,166 +253,9 @@ final class UiDisplay {
 		}));
 	}
 
-	static Map<String, Object> translate(String raw) {
-		final int separator = raw.indexOf("||");
-		final Map<String, Object> name = new HashMap<>();
-		name.put("raw", raw);
-		name.put("variants", Arrays.asList((separator < 0 ? raw : raw.substring(0, separator)).split("\\|", -1)));
-		name.put("description", separator < 0 ? org.mtr.libraries.ui.dev.cel.common.values.NullValue.NULL_VALUE : raw.substring(separator + 2));
-		return name;
-	}
-
-	static void commitPending() {
-		final long now = MainRenderer.getTimerMillis();
-		for (int i = IN_FLIGHT.size(); i > 0; i--) {
-			final Screen screen = IN_FLIGHT.removeFirst();
-			if (screen.pending == null) continue;
-			if (screen.closed || now - screen.lastSeen > 250) {
-				if (screen.pending.isDone()) {
-					screen.pending = null;
-					screen.lastInputs = null;
-				} else IN_FLIGHT.addLast(screen);
-			} else if (!screen.commit()) IN_FLIGHT.addLast(screen);
-		}
-	}
-
-	static void dispatchRequests() {
-		final long now = MainRenderer.getTimerMillis();
-		while (IN_FLIGHT.size() < MAX_PENDING && !REQUESTS.isEmpty()) {
-			final Screen screen = REQUESTS.removeFirst();
-			if (screen.requested == null) continue;
-			if (now - screen.lastSeen <= 250) {
-				screen.submit(now);
-				IN_FLIGHT.addLast(screen);
-			} else {
-				screen.requested = null;
-				screen.lastInputs = null;
-			}
-		}
-	}
-
-	boolean expire() {
-		final long now = MainRenderer.getTimerMillis();
-		screens.values().removeIf(screen -> {
-			if (now - screen.lastSeen < 1000) return false;
-			screen.close();
-			return true;
-		});
-		return screens.isEmpty();
-	}
-
-	void clear() {
-		screens.values().forEach(Screen::close);
-		screens.clear();
-		stationCache.clear();
-	}
-
-	private static final class Frame {
-		final UiTexturePool.Key key;
-		final UiTexturePool.Raster raster;
-
-		Frame(UiTexturePool.Key key, UiTexturePool.Raster raster) {
-			this.key = key;
-			this.raster = raster;
-		}
-	}
-
-	final class Screen {
-		final UiPage.Instance instance = page.new Instance();
-		long lastSeen, arrivalSince, arrivalStation, lastChangedAt = -1;
+	private static final class VehicleState {
+		long arrivalSince, arrivalStation;
 		Object pathIdentity;
 		final List<PathData> platformStops = new ArrayList<>();
-		double nextUpdate, nextSample;
-		List<Object> lastInputs;
-		CompletableFuture<Frame> pending;
-		UiTexturePool.Texture texture;
-		List<List<Object>> lastCommands;
-		Map<String, Object> requested;
-		List<Object> requestedDependencies;
-		double requestedInterval;
-		boolean closed;
-
-		void request(Map<String, Object> snapshot, List<Object> dependencies, double interval) {
-			if (requested == null) REQUESTS.addLast(this);
-			requested = snapshot;
-			requestedDependencies = dependencies;
-			requestedInterval = interval;
-		}
-
-		void submit(long now) {
-			final Map<String, Object> snapshot = requested;
-			final List<List<Object>> previous = lastCommands;
-			lastInputs = requestedDependencies;
-			requested = null;
-			requestedDependencies = null;
-			nextUpdate = advance(nextUpdate, now, requestedInterval);
-			pending = CompletableFuture.supplyAsync(() -> paint(snapshot, previous), worker);
-		}
-
-		boolean releaseUnavailablePendingFrame() {
-			pending = null;
-			lastInputs = null;
-			return true;
-		}
-
-		Frame paint(Map<String, Object> snapshot, List<List<Object>> previous) {
-			try {
-				final List<List<Object>> commands = instance.evaluate(snapshot, width, height);
-				if (commands.equals(previous)) return null;
-				final UiTexturePool.Key key = new UiTexturePool.Key(generation, width, height, commands);
-				return new Frame(key, UiTexturePool.paint(key, previous == null ? null : new UiTexturePool.Key(generation, width, height, previous)));
-			} catch (Exception e) {
-				throw new IllegalArgumentException(page.entry, e);
-			}
-		}
-
-		boolean commit() {
-			if (pending == null || !pending.isDone()) return false;
-			if (closed) {
-				pending = null;
-				return true;
-			}
-			try {
-				final Frame frame = pending.join();
-				if (frame != null) {
-					final long now = MainRenderer.getTimerMillis();
-					final boolean rapidAnimation = continuous && lastChangedAt >= 0 && now - lastChangedAt < 125;
-					final UiTexturePool.Texture replacement = UiTexturePool.acquire(frame.key, frame.raster, rapidAnimation, texture);
-					if (replacement == null) {
-						if (UiTexturePool.isCapacityBlocked(frame.key) && texture != null) {
-							UiTexturePool.release(texture);
-							texture = null;
-						}
-						// A rejected upload must release its in-flight slot. Clearing the
-						// dependency snapshot makes the next visible sample request it again.
-						return releaseUnavailablePendingFrame();
-					}
-					UiTexturePool.release(texture);
-					texture = replacement;
-					lastCommands = frame.key.commands;
-					lastChangedAt = now;
-				}
-			} catch (RuntimeException e) {
-				Init.LOGGER.warn("Vehicle UI update failed: " + page.entry, e);
-				lastInputs = null;
-				if (texture != null && !texture.valid) {
-					UiTexturePool.release(texture);
-					texture = null;
-					lastCommands = null;
-				}
-			}
-			pending = null;
-			return true;
-		}
-
-		void close() {
-			closed = true;
-			screenCount--;
-			REQUESTS.remove(this);
-			requested = null;
-			if (pending != null && pending.isDone()) pending = null;
-			UiTexturePool.release(texture);
-			texture = null;
-		}
 	}
 }

@@ -4,9 +4,10 @@ import org.mtr.mapping.holder.*;
 import org.mtr.mapping.mapper.BlockEntityRenderer;
 import org.mtr.mapping.mapper.DirectionHelper;
 import org.mtr.mapping.mapper.GraphicsHolder;
-import org.mtr.mod.InitClient;
 import org.mtr.mod.block.BlockPSDTop;
 import org.mtr.mod.block.IBlock;
+import org.mtr.mod.block.PlatformDoorSettings;
+import org.mtr.mod.ui.PlatformUiSystem;
 import org.mtr.mod.client.DynamicTextureCache;
 import org.mtr.mod.client.IDrawing;
 import org.mtr.mod.data.IGui;
@@ -48,7 +49,15 @@ public abstract class RenderRouteBase<T extends BlockPSDTop.BlockEntityBase> ext
 
 		renderAdditionalUnmodified(storedMatrixTransformations.copy(), state, facing, light);
 
-		InitClient.findClosePlatform(blockPos.down(platformSearchYOffset), 5, platform -> {
+		final int leftBlocks = PlatformDoorSettings.span(world, blockPos, facing, true);
+		final int rightBlocks = PlatformDoorSettings.span(world, blockPos, facing, false);
+		final BlockPos anchor = blockPos.offset(facing.rotateYCounterclockwise(), leftBlocks);
+		final BlockState anchorState = world.getBlockState(anchor);
+		final String style = PlatformDoorSettings.style(world, anchor);
+		final Vector3d camera = MinecraftClient.getInstance().getGameRendererMapped().getCamera().getPos();
+		final double distance = Math.sqrt(Math.pow(camera.getXMapped() - blockPos.getX() - .5, 2) + Math.pow(camera.getYMapped() - blockPos.getY() - .5, 2) + Math.pow(camera.getZMapped() - blockPos.getZ() - .5, 2));
+		final double projected = Math.max(1, MinecraftClient.getInstance().getWindow().getFramebufferHeight()) * (1 - topPadding - bottomPadding) / Math.max(.1, distance);
+		PlatformUiSystem.findPlatform(anchor.offset(facing.rotateYClockwise(), (leftBlocks + rightBlocks) / 2).down(platformSearchYOffset), platform -> {
 			final long platformId = platform.getId();
 
 			storedMatrixTransformations.add(graphicsHolderNew -> {
@@ -57,31 +66,33 @@ public abstract class RenderRouteBase<T extends BlockPSDTop.BlockEntityBase> ext
 				graphicsHolderNew.translate(-0.5, -getAdditionalOffset(state), z);
 			});
 
-			final int leftBlocks = getTextureNumber(world, blockPos, facing, true);
-			final int rightBlocks = getTextureNumber(world, blockPos, facing, false);
 			final int color = getShadingColor(facing, ARGB_WHITE);
-			final RenderType renderType = getRenderType(world, blockPos.offset(facing.rotateYCounterclockwise(), leftBlocks), state);
+			final RenderType renderType = getRenderType(world, anchor, state);
 
-			if ((renderType == RenderType.ARROW || renderType == RenderType.ROUTE) && IBlock.getStatePropertySafe(state, SIDE_EXTENDED) != EnumSide.SINGLE) {
+			if ((renderType == RenderType.ARROW || renderType == RenderType.ROUTE) && leftBlocks + rightBlocks > 0) {
 				final float width = leftBlocks + rightBlocks + 1 - sidePadding * 2;
 				final float height = 1 - topPadding - bottomPadding;
-				final int arrowDirection = IBlock.getStatePropertySafe(state, arrowDirectionProperty);
+				final int arrowDirection = IBlock.getStatePropertySafe(anchorState, arrowDirectionProperty);
 
 				final Identifier identifier;
-				if (renderType == RenderType.ARROW) {
+				final String variant = transparentWhite ? (renderType == RenderType.ARROW ? PlatformUiSystem.PSD_ARROW : PlatformUiSystem.PSD_ROUTE) :
+						(renderType == RenderType.ARROW ? PlatformUiSystem.APG_ARROW : PlatformUiSystem.APG_ROUTE);
+				if (PlatformUiSystem.hasDisplay(style, variant)) {
+					identifier = PlatformUiSystem.texture(style, variant, platformId, arrowDirection, width / height, projected);
+				} else if (renderType == RenderType.ARROW) {
 					identifier = DynamicTextureCache.instance.getDirectionArrow(platformId, (arrowDirection & 0b01) > 0, (arrowDirection & 0b10) > 0, HorizontalAlignment.CENTER, true, 0.25F, width / height, ARGB_WHITE, ARGB_BLACK, transparentWhite ? ARGB_WHITE : 0).identifier;
 				} else {
 					identifier = DynamicTextureCache.instance.getRouteMap(platformId, false, arrowDirection == 2, width / height, transparentWhite).identifier;
 				}
 
-				MainRenderer.scheduleRender(identifier, false, QueuedRenderLayer.EXTERIOR, (graphicsHolderNew, offset) -> {
+				if (identifier != null) MainRenderer.scheduleRender(identifier, false, QueuedRenderLayer.EXTERIOR, (graphicsHolderNew, offset) -> {
 					storedMatrixTransformations.transform(graphicsHolderNew, offset);
 					IDrawing.drawTexture(graphicsHolderNew, leftBlocks == 0 ? sidePadding : 0, topPadding, 0, 1 - (rightBlocks == 0 ? sidePadding : 0), 1 - bottomPadding, 0, (leftBlocks - (leftBlocks == 0 ? 0 : sidePadding)) / width, 0, (width - rightBlocks + (rightBlocks == 0 ? 0 : sidePadding)) / width, 1, facing.getOpposite(), color, light);
 					graphicsHolderNew.pop();
 				});
 			}
 
-			renderAdditional(storedMatrixTransformations, platformId, state, leftBlocks, rightBlocks, facing.getOpposite(), color, light);
+			renderAdditional(storedMatrixTransformations, platformId, state, leftBlocks, rightBlocks, facing.getOpposite(), color, light, style, projected);
 		});
 	}
 
@@ -107,34 +118,7 @@ public abstract class RenderRouteBase<T extends BlockPSDTop.BlockEntityBase> ext
 
 	protected abstract RenderType getRenderType(World world, BlockPos pos, BlockState state);
 
-	protected abstract void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light);
-
-	private int getTextureNumber(World world, BlockPos pos, Direction facing, boolean searchLeft) {
-		int number = 0;
-		final Block thisBlock = world.getBlockState(pos).getBlock();
-
-		while (true) {
-			final BlockState state = world.getBlockState(pos.offset(searchLeft ? facing.rotateYCounterclockwise() : facing.rotateYClockwise(), number));
-
-			if (state.getBlock().equals(thisBlock)) {
-				final boolean isLeft = isLeft(state);
-				final boolean isRight = isRight(state);
-
-				if (number == 0 || (searchLeft ? !isRight : !isLeft)) {
-					number++;
-					if (searchLeft ? isLeft : isRight) {
-						break;
-					}
-				} else {
-					break;
-				}
-			} else {
-				break;
-			}
-		}
-
-		return number - 1;
-	}
+	protected abstract void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light, String style, double projected);
 
 	public static int getShadingColor(Direction facing, int grayscaleColorByte) {
 		final int colorByte = Math.round((grayscaleColorByte & 0xFF) * (facing.getAxis() == Axis.X ? 0.75F : 1));

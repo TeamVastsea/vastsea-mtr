@@ -1,0 +1,25 @@
+<UI params="platform: PlatformDisplay">
+    <Let name="w" value={platform.width}/>
+    <Let name="h" value={platform.height}/>
+    <Let name="tile" value={h / 2}/>
+    <Let name="left" value={!platform.terminating && platform.arrowLeft}/>
+    <Let name="right" value={!platform.terminating && platform.arrowRight}/>
+    <Let name="badgeX" value={platform.terminating ? w / 2 : left ? w / 2 - w / 4 : right ? w / 2 + w / 4 : w / 2 - w / 4}/>
+    <Let name="labelX" value={platform.arrowRight && !platform.arrowLeft ? w / 2 - tile / 2 : w / 2 + tile / 2}/>
+    <If test={!platform.transparent}><Rect color="white"/></If>
+    <If test={platform.colors.size() == 0}>
+        <Rect position={[badgeX - tile / 2, h / 4]} size={[tile, tile]} radius={tile / 2} color="#555555"/>
+    </If>
+    <For each="color" index="i" of={platform.colors}>
+        <Clip position={[badgeX - tile / 2 + i * tile / platform.colors.size(), h / 4]} size={[(i + 1) * tile / platform.colors.size() - i * tile / platform.colors.size(),tile]}>
+            <Rect position={[-i * tile / platform.colors.size(),0]} size={[tile,tile]} radius={tile / 2} color={color}/>
+        </Clip>
+    </For>
+    <String position={[badgeX, h * 5 / 8]} color="white" fontSize={tile * 2 / 3} align="center" maxWidth={tile - 2} font="mtr:font/noto-sans-semibold.ttf">{platform.number}</String>
+    <If test={!platform.terminating}>
+        <String position={[labelX,h * 43 / 100]} fontSize={h / 4} align="center" maxWidth={w / 2} color="black" font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{platform.destinationPrimary}</String>
+        <String position={[labelX,h * 68 / 100]} fontSize={h / 7} align="center" maxWidth={w / 2} color="black" font="mtr:font/noto-sans-semibold.ttf">{platform.destinationSecondary}</String>
+    </If>
+    <If test={left}><Polygon points={[[h/8,h/2],[h*3/8,h/4],[h*3/8,h*3/8],[h*5/8,h*3/8],[h*5/8,h*5/8],[h*3/8,h*5/8],[h*3/8,h*3/4]]} color="black"/></If>
+    <If test={right}><Polygon points={[[w-h/8,h/2],[w-h*3/8,h/4],[w-h*3/8,h*3/8],[w-h*5/8,h*3/8],[w-h*5/8,h*5/8],[w-h*3/8,h*5/8],[w-h*3/8,h*3/4]]} color="black"/></If>
+</UI>

@@ -1,0 +1,23 @@
+<UI params="platform: PlatformDisplay">
+    <Let name="f" value={platform.fontSize}/>
+    <Let name="lw" value={platform.labelWidth}/>
+    <If test={!platform.transparent}><Rect color="white"/></If>
+    <For each="segment" of={platform.segments}>
+        <Polygon points={segment.points} color={segment.color}/>
+    </For>
+    <For each="node" of={platform.nodes}>
+        <Rect position={[node.x - f / 3,node.y - f / 3]} size={[math.greatest(4,f * 2 / 3),node.markerHeight]} radius={f / 3} color={node.passed ? '#aaaaaa' : '#222222'}/>
+        <Rect position={[node.x - f / 5,node.y - f / 5]} size={[math.greatest(2,f * 2 / 5),math.greatest(2,node.markerHeight - f / 4)]} radius={f / 5} color="white"/>
+        <If test={node.current}>
+            <Rect position={[node.x - lw / 2,node.labelY - f]} size={[lw,f * 2]} color="black"/>
+        </If>
+        <String position={[node.x,node.labelY]} align="center" maxWidth={lw} fontSize={f} color={node.current ? 'white' : node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{node.primary}</String>
+        <String position={[node.x,node.labelY + f * 3 / 4]} align="center" maxWidth={lw} fontSize={f * 2 / 3} color={node.current ? 'white' : node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-sans-semibold.ttf">{node.secondary}</String>
+        <If test={node.transferColors.size() > 0 && !node.current}>
+            <For each="color" index="i" of={node.transferColors}>
+                <Rect position={[node.x - f / 2 + i * f / node.transferColors.size(),node.below ? node.y - f : node.y + node.markerHeight]} size={[math.greatest(1,f / node.transferColors.size()),f]} color={node.passed ? '#aaaaaa' : color}/>
+            </For>
+            <String position={[node.x,node.below ? node.y - f - 2 : node.y + node.markerHeight + f * 2]} align="center" fontSize={math.greatest(5,f / 2)} maxWidth={lw} color={node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{node.transfer}</String>
+        </If>
+    </For>
+</UI>

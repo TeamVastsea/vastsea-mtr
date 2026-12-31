@@ -2,10 +2,10 @@ package org.mtr.mod.client;
 
 import org.mtr.core.data.*;
 import org.mtr.core.tool.Utilities;
+import org.mtr.mod.client.RouteMapLayout.StationPosition;
 import org.mtr.libraries.it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.ints.IntAVLTreeSet;
 import org.mtr.libraries.it.unimi.dsi.fastutil.ints.IntArrayList;
-import org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectIntImmutablePair;
@@ -386,49 +386,12 @@ public class RouteMapGenerator implements IGui {
 
 			if (routeCount > 0) {
 				final DynamicTextureCache clientCache = DynamicTextureCache.instance;
-				final ObjectArrayList<LongArrayList> stationsIdsBefore = new ObjectArrayList<>();
-				final ObjectArrayList<LongArrayList> stationsIdsAfter = new ObjectArrayList<>();
-				final ObjectArrayList<Int2ObjectAVLTreeMap<StationPosition>> stationPositions = new ObjectArrayList<>();
-				final IntAVLTreeSet colors = new IntAVLTreeSet();
-				final int[] colorIndices = new int[routeCount];
-				int colorIndex = -1;
-				int previousColor = -1;
-				for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-					stationsIdsBefore.add(new LongArrayList());
-					stationsIdsAfter.add(new LongArrayList());
-					stationPositions.add(new Int2ObjectAVLTreeMap<>());
-
-					final ObjectIntImmutablePair<SimplifiedRoute> routeDetail = routeDetails.get(routeIndex);
-					final ObjectArrayList<SimplifiedRoutePlatform> simplifiedRoutePlatforms = routeDetail.left().getPlatforms();
-					final int currentIndex = routeDetail.rightInt();
-					for (int stationIndex = 0; stationIndex < simplifiedRoutePlatforms.size(); stationIndex++) {
-						if (stationIndex != currentIndex) {
-							final long stationId = simplifiedRoutePlatforms.get(stationIndex).getStationId();
-							if (stationIndex < currentIndex) {
-								stationsIdsBefore.get(stationsIdsBefore.size() - 1).add(0, stationId);
-							} else {
-								stationsIdsAfter.get(stationsIdsAfter.size() - 1).add(stationId);
-							}
-						}
-					}
-
-					final int color = routeDetail.left().getColor();
-					colors.add(color);
-					if (color != previousColor) {
-						colorIndex++;
-						previousColor = color;
-					}
-					colorIndices[routeIndex] = colorIndex;
-				}
-
-				for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-					stationPositions.get(routeIndex).put(0, new StationPosition(0, getLineOffset(routeIndex, colorIndices), true));
-				}
-
-				final float[] bounds = new float[3];
-				setup(stationPositions, flip ? stationsIdsBefore : stationsIdsAfter, colorIndices, bounds, flip, true);
-				final float xOffset = bounds[0] + 0.5F;
-				setup(stationPositions, flip ? stationsIdsAfter : stationsIdsBefore, colorIndices, bounds, !flip, false);
+				final RouteMapLayout layout = new RouteMapLayout(routeDetails, flip);
+				final ObjectArrayList<Int2ObjectAVLTreeMap<StationPosition>> stationPositions = layout.positions;
+				final IntAVLTreeSet colors = layout.colors;
+				final int[] colorIndices = layout.colorIndices;
+				final float[] bounds = layout.bounds;
+				final float xOffset = layout.xOffset;
 				final float rawHeightPart = Math.abs(bounds[1]) + (vertical ? 0.6F : 1);
 				final float rawWidth = xOffset + bounds[0] + 0.5F;
 				final float rawHeightTotal = rawHeightPart + bounds[2] + (vertical ? 0.6F : 1);
@@ -559,72 +522,7 @@ public class RouteMapGenerator implements IGui {
 		IDrawing.drawTexture(graphicsHolder, Math.max(x, 0), 0, imageWidth * scale + Math.min(x, 0), availableHeight, Math.max(-x, 0) / imageWidth / scale, (float) row / rows, 1, (float) (row + 1) / rows, Direction.UP, ARGB_WHITE, GraphicsHolder.getDefaultLight());
 	}
 
-	private static void setup(ObjectArrayList<Int2ObjectAVLTreeMap<StationPosition>> stationPositions, ObjectArrayList<LongArrayList> stationsIdLists, int[] colorIndices, float[] bounds, boolean passed, boolean reverse) {
-		final int passedMultiplier = passed ? -1 : 1;
-		final int reverseMultiplier = reverse ? -1 : 1;
-		bounds[0] = 0;
-
-		final LongArrayList commonStationIds = new LongArrayList();
-		stationsIdLists.get(0).forEach(stationId -> {
-			if (stationId != 0 && !commonStationIds.contains(stationId) && stationsIdLists.stream().allMatch(stationsIds -> stationsIds.contains(stationId))) {
-				commonStationIds.add(stationId);
-			}
-		});
-
-		int positionXOffset = 0;
-		final int routeCount = stationsIdLists.size();
-		final int[] traverseIndex = new int[routeCount];
-		for (int commonStationIndex = 0; commonStationIndex <= commonStationIds.size(); commonStationIndex++) {
-			final boolean lastStation = commonStationIndex == commonStationIds.size();
-			final long commonStationId = lastStation ? -1 : commonStationIds.getLong(commonStationIndex);
-
-			int intermediateSegmentsMaxCount = 0;
-			final int[] intermediateSegmentsCounts = new int[routeCount];
-			for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-				intermediateSegmentsCounts[routeIndex] = (lastStation ? stationsIdLists.get(routeIndex).size() : stationsIdLists.get(routeIndex).indexOf(commonStationId) + 1) - traverseIndex[routeIndex];
-				intermediateSegmentsMaxCount = Math.max(intermediateSegmentsMaxCount, intermediateSegmentsCounts[routeIndex]);
-			}
-
-			final IntArrayList routesIndicesInSection = new IntArrayList();
-			for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-				if (!lastStation || intermediateSegmentsCounts[routeIndex] > 0) {
-					routesIndicesInSection.add(routeIndex);
-				}
-			}
-
-			for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-				if (intermediateSegmentsCounts[routeIndex] > 0) {
-					final float increment = (float) intermediateSegmentsMaxCount / intermediateSegmentsCounts[routeIndex];
-					for (int j = 0; j < intermediateSegmentsCounts[routeIndex] - (lastStation ? 0 : 1); j++) {
-						final float stationX = positionXOffset + increment * (j + 1);
-						bounds[0] = Math.max(bounds[0], stationX / 2);
-						final float stationY = routesIndicesInSection.indexOf(routeIndex) - (routesIndicesInSection.size() - 1) / 2F + getLineOffset(routeIndex, colorIndices);
-						bounds[1] = Math.min(bounds[1], stationY);
-						bounds[2] = Math.max(bounds[2], stationY);
-						stationPositions.get(routeIndex).put(passedMultiplier * (j + traverseIndex[routeIndex] + 1), new StationPosition(reverseMultiplier * stationX / 2, stationY, false));
-					}
-					traverseIndex[routeIndex] += intermediateSegmentsCounts[routeIndex];
-				}
-			}
-
-			if (!lastStation) {
-				positionXOffset += intermediateSegmentsMaxCount;
-				for (int routeIndex = 0; routeIndex < routeCount; routeIndex++) {
-					final float stationY = getLineOffset(routeIndex, colorIndices);
-					bounds[1] = Math.min(bounds[1], stationY);
-					bounds[2] = Math.max(bounds[2], stationY);
-					stationPositions.get(routeIndex).put(passedMultiplier * traverseIndex[routeIndex], new StationPosition(reverseMultiplier * positionXOffset / 2F, stationY, true));
-				}
-				bounds[0] = positionXOffset / 2F;
-			}
-		}
-	}
-
-	private static float getLineOffset(int routeIndex, int[] colorIndices) {
-		return (float) lineSpacing / scale * (colorIndices[routeIndex] - colorIndices[colorIndices.length - 1] / 2F);
-	}
-
-	private static IntArrayList getRouteStream(long platformId, BiConsumer<SimplifiedRoute, Integer> nonTerminatingCallback) {
+	public static IntArrayList getRouteStream(long platformId, BiConsumer<SimplifiedRoute, Integer> nonTerminatingCallback) {
 		final IntArrayList colors = new IntArrayList();
 		final IntArrayList terminatingColors = new IntArrayList();
 		MinecraftClientData.getInstance().simplifiedRoutes.stream().filter(simplifiedRoute -> simplifiedRoute.getPlatformIndex(platformId) >= 0 && !simplifiedRoute.getName().isEmpty()).sorted().forEach(simplifiedRoute -> {
@@ -851,18 +749,6 @@ public class RouteMapGenerator implements IGui {
 		}
 	}
 
-	private static class StationPosition {
-
-		private final float x;
-		private final float y;
-		private final boolean isCommon;
-
-		private StationPosition(float x, float y, boolean isCommon) {
-			this.x = x;
-			this.y = y;
-			this.isCommon = isCommon;
-		}
-	}
 
 	private static class StationPositionGrouped {
 

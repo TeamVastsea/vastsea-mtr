@@ -89,14 +89,14 @@ final class UiComponent {
 		types = new UiTypes(root);
 		for (String param : root.getAttribute("params").split(",")) {
 			if (param.trim().isEmpty()) continue;
-			final String name = declare(param, types.inputType(param.split(":", 2)[0].trim()));
+			final String name = declare(param, UiTypes.defaultInputType(param.split(":", 2)[0].trim()));
 			annotations.put(name, annotations.get(param));
 			if (!parameters.add(name)) throw new IllegalArgumentException("Duplicate UI parameter " + name);
 		}
 		for (Element child : children(root)) {
 			if ("Import".equals(child.getTagName())) {
 				final String name = child.getAttribute("name");
-				if (!name.matches("[A-Z][A-Za-z0-9_]*") || Arrays.asList("UI", "Type", "Import", "Let", "For", "If", "Group", "Rect", "String", "Row", "Column", "Image", "Clip", "Polygon").contains(name) ||
+				if (!name.matches("[A-Z][A-Za-z0-9_]*") || Arrays.asList("UI", "Type", "Import", "Let", "For", "If", "Group", "Rect", "String", "Row", "Column", "Image", "Clip", "Polygon", "Hit").contains(name) ||
 						imports.put(name, child.getAttribute("source")) != null) throw new IllegalArgumentException("Invalid or duplicate import " + name);
 			}
 		}
@@ -219,8 +219,9 @@ final class UiComponent {
 					if (nested.putIfAbsent(index, org.mtr.libraries.ui.dev.cel.common.types.SimpleType.INT) != null) throw new IllegalArgumentException("Duplicate loop binding " + index);
 				}
 			} else {
+				if (tag.equals("Hit") && (!node.hasAttribute("action") || !node.hasAttribute("size"))) throw new IllegalArgumentException("Hit requires action and size");
 				if (tag.equals("If") && !node.hasAttribute("test")) throw new IllegalArgumentException("Missing If.test");
-				if (!Arrays.asList("Rect", "String", "Group", "If", "Row", "Column", "Image", "Clip", "Polygon").contains(tag) && !imports.containsKey(tag)) throw new IllegalArgumentException("Unknown UI node " + tag);
+				if (!Arrays.asList("Rect", "String", "Group", "If", "Row", "Column", "Image", "Clip", "Polygon", "Hit").contains(tag) && !imports.containsKey(tag)) throw new IllegalArgumentException("Unknown UI node " + tag);
 				for (int i = 0; i < node.getAttributes().getLength(); i++) {
 					final Node attribute = node.getAttributes().item(i);
 					if ((tag.equals("Image") && attribute.getNodeName().equals("source") || tag.equals("String") && attribute.getNodeName().equals("font")) && attribute.getNodeValue().startsWith(MARK)) {

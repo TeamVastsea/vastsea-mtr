@@ -134,6 +134,8 @@ final class UiDirtyRegion {
 		AffineTransform transform = new AffineTransform();
 		for (List<Object> command : commands) {
 			switch ((String) command.get(0)) {
+				case "Hit":
+					break;
 				case "Rotate":
 				case "Clip":
 					scopes.push(command);

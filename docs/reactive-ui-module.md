@@ -153,7 +153,7 @@ CEL 表达式中的比较运算符可以直接写成 `<`、`>`、`<=`、`>=`，�
 | `Rect` | `color`、`radius`（圆角半径，默认 0）；填充矩形 |
 | `String` | `color`、`fontSize`（默认 16）、`font`、`align`、`maxWidth`；绘制单行文本 |
 | `Polygon` | `points`（CEL 二维坐标列表）、`color`；绘制多边形，点坐标相对于节点位置 |
-| `Image` | `source`；按指定尺寸绘制资源包图片 |
+| `Image` | `source`；按指定尺寸绘制资源包图片，支持 `sourceArea` 裁切、`sourceSize` 逻辑贴图尺寸及 `slice` 九宫格 |
 | `Group` | `position`、`size`、`rotate`；相对定位及旋转子节点 |
 | `Row` | `gap`（默认 0）、`itemSize`（默认 100）；从左至右依次布局 |
 | `Column` | `gap`（默认 0）、`itemSize`（默认 30）；从上至下依次布局 |
@@ -163,6 +163,7 @@ CEL 表达式中的比较运算符可以直接写成 `<`、`>`、`<=`、`>=`，�
 - `String.position` 的 Y 坐标是文字基线，X 坐标根据 `align`（`left`、`center`、`right`）确定水平对齐点。
 - `maxWidth` 大于 0 时，超宽文本水平压缩到目标宽度。长文本也可放入 Clip 并动态改变位置实现滚动。
 - `font` 和 `Image.source` 为静态资源路径，可采用完整资源 ID 或相对于组件的路径。例如 `font="my_pack:fonts/oswald.ttf"`、`source="./icon.png"`。
+- `Image.sourceArea` 为贴图中的 `x y width height`，`sourceSize` 可指定逻辑贴图宽高（例如 `256 256`），兼容高分辨率资源包。可选 `slice="边框宽度 中间行高度"` 保留四角并拉伸其余区域。
 - `rotate` 单位为度，以容器左上角为旋转原点。
 - Row 与 Column 的 `itemSize` 是主轴默认子元素尺寸。子元素可用 `size` 显式覆盖，`gap` 仅作为子节点间距。
 
@@ -391,3 +392,44 @@ java -Djava.awt.headless=true -cp /path/to/mod.jar org.mtr.mod.ui.UiTool request
 扩展的播放最大 30 FPS，复用编译计划与字体资源；若画面无变化则继续显示上一帧。实际游戏帧率还取决于屏幕可见性和渲染预算。性能实测记录见 `docs/ui-p2-benchmark.md`。
 
 示例资源位于 `docs/examples/vehicle-lcd/`（SP1900）和 `docs/examples/ver3000-lcd/`（VER3000），可用来比较车门状态、双语轮播、线路图、换乘徽标和到站页面。
+
+## 10. 站台门 UI
+
+PSD / APG 支持使用刷子设置显示样式和方向。刷子优先连接同朝向且相邻的未连接玻璃，无可连接的边时打开设置界面。Shift + 刷子保留门锁及玻璃连接操作。
+
+资源包通过 `assets/mtr/mtr_custom_resources.json` 的 `platformDoorUis` 注册样式。每项有唯一的命名空间 ID、可读名称、可选的 `maxFps`（默认 30，范围 1–60）以及 `variants` 对象。未指定的 variant 使用内置默认样式。资源包移除后，已保存的样式 ID 保留，并自动回退默认显示。
+
+| Variant | 显示位置 |
+|---|---|
+| `psd_arrow` | 全高站台门终点方向指示 |
+| `psd_route` | 全高站台门线路图 |
+| `apg_arrow` | 半高站台门终点方向指示 |
+| `apg_route` | 半高站台门线路图 |
+| `apg_station_name` | 半高站台门背面站名 |
+| `color_strip` | 两种站台门的线路色带 |
+
+页面 ID 可以是 `.mtrui` 或预编译 `.ir.json`。内置页面位于 `mtr:ui/platform_door/`。
+
+### 可用数据
+
+在根组件中声明 `<UI params="platform: PlatformDisplay, clock: Clock">`，其中 clock 可选。画布尺寸由门组实际宽高比和游戏动态纹理分辨率决定。
+
+| 字段 | 类型及用途 |
+|---|---|
+| `id`, `number` | Long 站台 ID、String 站台号码 |
+| `variant` | String，当前显示区域 |
+| `width`, `height` | Int，画布像素尺寸 |
+| `transparent` | Boolean，PSD 默认透明背景 |
+| `name`, `destination` | Translatable，站名及终点方向文字 |
+| `namePrimary`, `nameSecondary` | String，按语言设置拆分的站名 |
+| `destinationPrimary`, `destinationSecondary` | String，按语言设置拆分的终点文字 |
+| `arrowLeft`, `arrowRight`, `terminating` | Boolean |
+| `direction` | Int，0 无、1 左、2 右/线路图翻转、3 双向 |
+| `colors` | List&lt;Color&gt;，线路颜色 |
+| `routes` | List&lt;PlatformRoute&gt;，每条路线含 name、color、destination、stations、currentIndex |
+| `segments`, `nodes` | 内置分支线路图的绘制几何与站点布局 |
+| `fontSize`, `labelWidth` | Int，线路图标签建议字号与宽度 |
+
+默认设置界面自身也是 `.mtrui`。新的 `Hit` 节点具有 `position`、`size`、`action`，点击时由游戏内宿主处理指定动作，显示页面中的 Hit 不会产生画面或执行任何代码。
+
+设置页复用 `mtr:ui/gui/inventory_panel.mtrui` 和 `mtr:ui/gui/button.mtrui` 中的 Minecraft 库存与按钮皮肤。游戏内的 GUI 宿主支持 `String native="true"`，将对应文字作为顶层标签交给 Minecraft 字体渲染器；离线预览仍使用 `font` 指定的字体。

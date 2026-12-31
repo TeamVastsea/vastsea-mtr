@@ -24,6 +24,13 @@ final class UiTypes implements CelTypeProvider {
 		fields.put("Exit", fields("name: Translatable, destinations: List<Translatable>"));
 		fields.put("Interchange", fields("name: Translatable, color: Color, station: Translatable"));
 		fields.put("Station", fields("name: Translatable, id: Long, interchanges: List<Interchange>"));
+		fields.put("PlatformDisplay", fields("id: Long, variant: String, number: String, name: Translatable, namePrimary: String, nameSecondary: String, destination: Translatable, destinationPrimary: String, destinationSecondary: String, colors: List<Color>, routes: List<PlatformRoute>, segments: List<PlatformSegment>, nodes: List<PlatformNode>, fontSize: Int, labelWidth: Int, width: Int, height: Int, transparent: Boolean, direction: Int, arrowLeft: Boolean, arrowRight: Boolean, terminating: Boolean"));
+		fields.put("PlatformRoute", fields("name: Translatable, color: Color, currentIndex: Int, destination: Translatable, stations: List<Station>"));
+		fields.put("PlatformSegment", fields("color: Color, points: List<List<Int>>"));
+		fields.put("PlatformNode", fields("x: Int, y: Int, markerHeight: Int, labelY: Int, below: Boolean, current: Boolean, passed: Boolean, primary: String, secondary: String, transfer: String, transferColors: List<Color>"));
+		fields.put("PlatformSettings", fields("apg: Boolean, style: String, styleId: String, index: Int, count: Int, direction: Int, title: String, styleLabel: String, directionLabel: String, choices: List<String>, saveLabel: String, cancelLabel: String, hover: String, chooseLabel: String"));
+		fields.put("PlatformStyleSelection", fields("title: String, current: String, rows: List<PlatformStyleRow>, hover: String, chooseLabel: String, selectedLabel: String, emptyLabel: String, backLabel: String, searchLabel: String, scroll: Int, maxScroll: Int"));
+		fields.put("PlatformStyleRow", fields("id: String, name: String, category: Boolean, selected: Boolean, y: Int"));
 		for (Element child : UiComponent.children(root)) {
 			if (!child.getTagName().equals("Type")) continue;
 			final String name = child.getAttribute("name");
@@ -70,7 +77,7 @@ final class UiTypes implements CelTypeProvider {
 		return Arrays.asList("String", "Color", "Boolean", "Int", "Long", "Double").contains(name);
 	}
 
-	String inputType(String name) {
+	static String defaultInputType(String name) {
 		switch (name) {
 			case "route": return "Route";
 			case "clock": return "Clock";

@@ -1,6 +1,8 @@
 package org.mtr.mod.render;
 
 import org.mtr.mapping.holder.BlockPos;
+import org.mtr.mapping.holder.Identifier;
+import org.mtr.mod.ui.PlatformUiSystem;
 import org.mtr.mapping.holder.BlockState;
 import org.mtr.mapping.holder.Direction;
 import org.mtr.mapping.holder.World;
@@ -30,11 +32,14 @@ public class RenderAPGGlass extends RenderRouteBase<BlockAPGGlass.BlockEntity> {
 	}
 
 	@Override
-	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light) {
-		if (IBlock.getStatePropertySafe(state, HALF) == DoubleBlockHalf.UPPER && IBlock.getStatePropertySafe(state, SIDE_EXTENDED) != EnumSide.SINGLE) {
+	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light, String style, double projected) {
+		if (IBlock.getStatePropertySafe(state, HALF) == DoubleBlockHalf.UPPER && leftBlocks + rightBlocks > 0) {
 			final boolean isLeft = isLeft(state);
 			final boolean isRight = isRight(state);
-			MainRenderer.scheduleRender(DynamicTextureCache.instance.getColorStrip(platformId).identifier, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
+			final Identifier strip = PlatformUiSystem.hasDisplay(style, PlatformUiSystem.COLOR_STRIP) ?
+					PlatformUiSystem.texture(style, PlatformUiSystem.COLOR_STRIP, platformId, 0, 1, projected) :
+					DynamicTextureCache.instance.getColorStrip(platformId).identifier;
+			if (strip != null) MainRenderer.scheduleRender(strip, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
 				storedMatrixTransformations.transform(graphicsHolder, offset);
 				IDrawing.drawTexture(graphicsHolder, isLeft ? sidePadding : 0, COLOR_STRIP_START, 0, isRight ? 1 - sidePadding : 1, COLOR_STRIP_END, 0, facing, color, light);
 				IDrawing.drawTexture(graphicsHolder, isRight ? 1 - sidePadding : 1, COLOR_STRIP_START, 0.125F, isLeft ? sidePadding : 0, COLOR_STRIP_END, 0.125F, facing, color, light);
@@ -43,7 +48,10 @@ public class RenderAPGGlass extends RenderRouteBase<BlockAPGGlass.BlockEntity> {
 
 			final float width = leftBlocks + rightBlocks + 1 - sidePadding * 2;
 			final float height = 1 - topPadding - bottomPadding;
-			MainRenderer.scheduleRender(DynamicTextureCache.instance.getSingleRowStationName(platformId, width / height).identifier, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
+			final Identifier texture = PlatformUiSystem.hasDisplay(style, PlatformUiSystem.APG_STATION_NAME) ?
+					PlatformUiSystem.texture(style, PlatformUiSystem.APG_STATION_NAME, platformId, 0, width / height, projected) :
+					DynamicTextureCache.instance.getSingleRowStationName(platformId, width / height).identifier;
+			if (texture != null) MainRenderer.scheduleRender(texture, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
 				storedMatrixTransformations.transform(graphicsHolder, offset);
 				IDrawing.drawTexture(graphicsHolder, 1 - (rightBlocks == 0 ? sidePadding : 0), topPadding, 0.125F, leftBlocks == 0 ? sidePadding : 0, 1 - bottomPadding, 0.125F, (rightBlocks - (rightBlocks == 0 ? 0 : sidePadding)) / width, 0, (width - leftBlocks + (leftBlocks == 0 ? 0 : sidePadding)) / width, 1, facing, color, light);
 				graphicsHolder.pop();

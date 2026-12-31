@@ -18,7 +18,7 @@ final class UiTexturePool {
 	private static final Map<Key, BufferedImage> images = new LinkedHashMap<>(16, .75F, true);
 	private static volatile long textureBytes;
 	private static volatile int textureCount;
-	private static long imageBytes, uploaded, uploadStart;
+	private static long imageBytes, uploaded, uploadStart, frameTime;
 	private static int uploads;
 	private static volatile long rasterizations, rasterHits, uploadCount, uploadBytes, textureHits;
 	private static volatile long expressions, partialRasters, rasterPixels, partialUploads;
@@ -123,7 +123,8 @@ final class UiTexturePool {
 		return new long[]{expressions, rasterizations, rasterHits, uploadCount, uploadBytes, textureHits, textureBytes, textureCount, partialRasters, rasterPixels, partialUploads};
 	}
 
-	static void beginFrame() {
+	static void beginFrame(long now) {
+		frameTime = now;
 		uploaded = 0;
 		uploads = 0;
 		uploadStart = 0;
@@ -200,12 +201,12 @@ final class UiTexturePool {
 			textures.put(key, texture);
 		}
 		texture.references++;
-		texture.lastUse = MainRenderer.getTimerMillis();
+		texture.lastUse = frameTime;
 		return texture;
 	}
 
 	private static Texture reusable(Key key, Texture previous, Key base) {
-		final long now = MainRenderer.getTimerMillis();
+		final long now = frameTime;
 		Texture idle = null;
 		for (Texture texture : textures.values()) {
 			if (texture.key.width != key.width || texture.key.height != key.height) continue;
@@ -236,12 +237,12 @@ final class UiTexturePool {
 	static void release(Texture texture) {
 		if (texture != null) {
 			texture.references--;
-			texture.lastUse = MainRenderer.getTimerMillis();
+			texture.lastUse = frameTime;
 		}
 	}
 
 	private static void evict(long required, boolean expired) {
-		final long now = MainRenderer.getTimerMillis();
+		final long now = frameTime;
 		final Iterator<Map.Entry<Key, Texture>> iterator = textures.entrySet().iterator();
 		while (iterator.hasNext()) {
 			final Map.Entry<Key, Texture> entry = iterator.next();

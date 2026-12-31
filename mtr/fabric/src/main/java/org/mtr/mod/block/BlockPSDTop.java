@@ -8,7 +8,6 @@ import org.mtr.mapping.mapper.DirectionHelper;
 import org.mtr.mapping.tool.HolderBase;
 import org.mtr.mod.BlockEntityTypes;
 import org.mtr.mod.Items;
-import org.mtr.mod.item.ItemBrush;
 
 import javax.annotation.Nonnull;
 import java.util.List;
@@ -30,18 +29,13 @@ public class BlockPSDTop extends BlockExtension implements IBlock, DirectionHelp
 	@Nonnull
 	@Override
 	public ActionResult onUse2(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
+		if (PlatformDoorSettings.open(world, pos, player)) return ActionResult.SUCCESS;
 		return IBlock.checkHoldingItem(world, player, item -> {
-			if (item.data instanceof ItemBrush) {
-				world.setBlockState(pos, state.cycle(new Property<>(ARROW_DIRECTION.data)));
-				propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYClockwise(), new Property<>(ARROW_DIRECTION.data), 1);
-				propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYCounterclockwise(), new Property<>(ARROW_DIRECTION.data), 1);
-			} else {
-				final boolean shouldBePersistent = IBlock.getStatePropertySafe(state, new Property<>(PERSISTENT.data)) == EnumPersistent.NONE;
-				setState(world, pos, shouldBePersistent);
-				propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYClockwise(), offsetPos -> setState(world, offsetPos, shouldBePersistent), 1);
-				propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYCounterclockwise(), offsetPos -> setState(world, offsetPos, shouldBePersistent), 1);
-			}
-		}, null, Items.BRUSH.get(), org.mtr.mapping.holder.Items.getShearsMapped());
+			final boolean shouldBePersistent = IBlock.getStatePropertySafe(state, new Property<>(PERSISTENT.data)) == EnumPersistent.NONE;
+			setState(world, pos, shouldBePersistent);
+			propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYClockwise(), offsetPos -> setState(world, offsetPos, shouldBePersistent), 1);
+			propagate(world, pos, IBlock.getStatePropertySafe(state, FACING).rotateYCounterclockwise(), offsetPos -> setState(world, offsetPos, shouldBePersistent), 1);
+		}, null, org.mtr.mapping.holder.Items.getShearsMapped());
 	}
 
 	private void setState(World world, BlockPos pos, boolean shouldBePersistent) {
@@ -161,6 +155,29 @@ public class BlockPSDTop extends BlockExtension implements IBlock, DirectionHelp
 	}
 
 	public static class BlockEntityBase extends BlockEntityExtension {
+		private String uiStyle = PlatformDoorSettings.DEFAULT_STYLE;
+
+		@Override
+		public void readCompoundTag(CompoundTag tag) {
+			final String id = tag.getString("platform_ui_style");
+			uiStyle = PlatformDoorSettings.isStyleId(id) ? id : PlatformDoorSettings.DEFAULT_STYLE;
+		}
+
+		@Override
+		public void writeCompoundTag(CompoundTag tag) {
+			tag.putString("platform_ui_style", uiStyle);
+		}
+
+		public String getUiStyle() {
+			return uiStyle;
+		}
+
+		public void setUiStyle(String style) {
+			if (!uiStyle.equals(style)) {
+				uiStyle = style;
+				markDirty2();
+			}
+		}
 
 		public BlockEntityBase(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 			super(type, pos, state);

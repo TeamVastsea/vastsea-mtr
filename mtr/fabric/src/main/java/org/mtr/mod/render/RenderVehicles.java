@@ -373,7 +373,6 @@ public class RenderVehicles implements IGui {
 		}));
 
 		if (!OptimizedRenderer.renderingShadows()) {
-			VehicleUiSystem.finishFrame();
 			MainRenderer.WORKER_THREAD.scheduleVehicles(occlusionCullingInstance -> {
 				final ObjectArrayList<Runnable> tasks = new ObjectArrayList<>();
 				cullingTasks.forEach(occlusionCullingInstanceRunnableFunction -> tasks.add(occlusionCullingInstanceRunnableFunction.apply(occlusionCullingInstance)));
