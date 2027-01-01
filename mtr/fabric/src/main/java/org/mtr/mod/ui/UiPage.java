@@ -11,6 +11,7 @@ import java.awt.Rectangle;
 import java.awt.Font;
 import java.awt.Polygon;
 import java.awt.geom.AffineTransform;
+import java.awt.font.FontRenderContext;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -53,6 +54,12 @@ final class UiPage {
 				throw new IllegalArgumentException("Invalid UI host input " + input);
 			}
 		}
+	}
+
+	int measureText(String text, String fontId, int size) {
+		final Object asset = assets.get("font:" + fontId);
+		final Font font = asset instanceof Font ? (Font) asset : new Font(Font.SANS_SERIF, Font.PLAIN, 1);
+		return (int) Math.ceil(font.deriveFont((float) Math.max(1, size)).getStringBounds(text, new FontRenderContext(new AffineTransform(), true, true)).getWidth());
 	}
 
 	void loadAssets(UiAssets loader) {
@@ -342,7 +349,10 @@ final class UiPage {
 					continue;
 				}
 				final String color = cmd.get(3).toString();
-				graphics.setColor(color.isEmpty() || "white".equals(color) ? Color.WHITE : "black".equals(color) ? Color.BLACK : Color.decode(color));
+				// A transparent fill or glyph removes pixels, as on the original PSD signs.
+				final boolean transparent = "transparent".equals(color);
+				graphics.setComposite(transparent ? AlphaComposite.DstOut : AlphaComposite.SrcOver);
+				graphics.setColor(transparent ? Color.BLACK : color.isEmpty() || "white".equals(color) ? Color.WHITE : "black".equals(color) ? Color.BLACK : Color.decode(color));
 				if ("Polygon".equals(cmd.get(0))) {
 					final Polygon polygon = new Polygon();
 					final List<?> coords = (List<?>) cmd.get(4);
@@ -366,6 +376,7 @@ final class UiPage {
 						graphics.setTransform(transform);
 					} else graphics.drawString(text, left - offset, top);
 				}
+				if (transparent) graphics.setComposite(AlphaComposite.SrcOver);
 			}
 		} finally {
 			graphics.dispose();

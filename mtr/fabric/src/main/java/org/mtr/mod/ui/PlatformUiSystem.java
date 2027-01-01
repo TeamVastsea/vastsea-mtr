@@ -5,7 +5,6 @@ import org.mtr.libraries.com.google.gson.JsonObject;
 import org.mtr.mapping.holder.Identifier;
 import org.mtr.mapping.holder.BlockPos;
 import org.mtr.core.data.Platform;
-import org.mtr.mod.InitClient;
 import org.mtr.mod.client.MinecraftClientData;
 import org.mtr.mod.Init;
 import org.mtr.mod.block.PlatformDoorSettings;
@@ -14,9 +13,11 @@ import org.mtr.mod.config.LanguageDisplay;
 import org.mtr.mod.data.IGui;
 import org.mtr.mod.render.MainRenderer;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** Resource-pack styles and logical surfaces for the five station-door display variants. */
 public final class PlatformUiSystem {
@@ -26,7 +27,8 @@ public final class PlatformUiSystem {
 	private static volatile Map<String, Style> styles = Collections.emptyMap();
 	private static volatile UiRuntime.PreparedPage settingsPage, selectorPage;
 	private static final AtomicLong dataRevision = new AtomicLong();
-	private static long cachedRevision = -1;
+	private static long cachedRevision = -1, cachedWorldRevision = -1;
+	private static WeakReference<MinecraftClientData> cachedWorld = new WeakReference<>(null);
 	private static final Map<Long, Long> platformIds = new LinkedHashMap<Long, Long>(16, .75F, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
@@ -152,24 +154,38 @@ public final class PlatformUiSystem {
 		Identifier preview(String variant, int direction, int width, int height) {
 			final List<Integer> size = Arrays.asList(width, height);
 			final UiSurface<Void> surface = surfaces.computeIfAbsent(size, ignored -> page.createSurface(width, height, fps, false, () -> null, () -> {}));
-			final List<Object> key = Arrays.asList("preview", variant, direction, width, height);
+			final List<Object> key = Arrays.asList("preview", variant, direction, width, height, page.page.entry);
 			return surface.sample(key, width, MainRenderer.getTimerMillis(), (state, inputs) -> {
 				refreshDataCache();
 				if (page.page.inputs.contains("allRoutes")) inputs.put("allRoutes", Collections.emptyList());
 				if (page.page.inputs.contains("platform")) inputs.put("platform", snapshots.computeIfAbsent(key,
-						ignored -> PlatformUiData.preview(variant, direction, width, height)));
+						ignored -> measureDefaultArrow(PlatformUiData.preview(variant, direction, width, height), height)));
 			});
 		}
 
-		Identifier texture(long platform, String variant, int direction, int width, int height, double projectedSize) {
+		Identifier texture(long platform, Set<Long> routeIds, String variant, int direction, int width, int height, double projectedSize) {
 			final List<Integer> size = Arrays.asList(width, height);
 			final UiSurface<Void> surface = surfaces.computeIfAbsent(size, ignored -> page.createSurface(width, height, fps, false, () -> null, () -> {}));
-			final List<Object> key = Arrays.asList(platform, variant, direction, width, height, includeRoutes);
+			final List<Object> key = Arrays.asList(platform, routeIds, variant, direction, width, height, includeRoutes, page.page.entry);
 			return surface.sample(key, projectedSize, MainRenderer.getTimerMillis(), (state, inputs) -> {
 				refreshDataCache();
-				if (page.page.inputs.contains("allRoutes")) inputs.put("allRoutes", UiInputs.allRoutes());
-				if (page.page.inputs.contains("platform")) inputs.put("platform", snapshots.computeIfAbsent(key, ignored -> PlatformUiData.snapshot(platform, variant, direction, width, height, includeRoutes)));
+				if (page.page.inputs.contains("allRoutes")) {
+					final List<Map<String, Object>> allRoutes = UiInputs.allRoutes();
+					inputs.put("allRoutes", routeIds.isEmpty() ? allRoutes : allRoutes.stream()
+							.filter(route -> routeIds.contains(route.get("id"))).collect(Collectors.toList()));
+				}
+				if (page.page.inputs.contains("platform")) inputs.put("platform", snapshots.computeIfAbsent(key, ignored -> measureDefaultArrow(PlatformUiData.snapshot(platform, routeIds, variant, direction, width, height, includeRoutes), height)));
 			});
+		}
+		/** The original direction sign centers arrows, badge and the measured destination as one group. */
+		private Map<String, Object> measureDefaultArrow(Map<String, Object> snapshot, int height) {
+			if (!page.page.entry.equals("mtr:ui/platform_door/arrow.mtrui")) return snapshot;
+			final int tile = height - height / 4 * 2;
+			final Map<String, Object> measured = new HashMap<>(snapshot);
+			measured.put("labelWidth", (long) Math.max(
+					page.page.measureText((String) snapshot.get("destinationPrimary"), "mtr:font/noto-serif-cjk-tc-semibold.ttf", tile * 3 / 5),
+					page.page.measureText((String) snapshot.get("destinationSecondary"), "mtr:font/noto-sans-semibold.ttf", tile * 3 / 10)));
+			return Collections.unmodifiableMap(measured);
 		}
 	}
 
@@ -185,10 +201,15 @@ public final class PlatformUiSystem {
 		return display(style, variant) != null;
 	}
 
-	public static Identifier texture(String style, String variant, long platform, int direction, float aspect, double projectedSize) {
+	public static Identifier texture(String style, String variant, long platform, Set<Long> routeIds, int direction, float aspect, double projectedSize) {
 		final Display display = display(style, variant);
 		if (display == null || aspect <= 0 || !Float.isFinite(aspect)) return null;
-		if (variant.equals(COLOR_STRIP)) return display.texture(platform, variant, 0, 1, 64, projectedSize);
+		final int[] size = textureSize(variant, platform, aspect);
+		return display.texture(platform, routeIds, variant, variant.equals(COLOR_STRIP) ? 0 : direction, size[0], size[1], projectedSize);
+	}
+
+	static int[] textureSize(String variant, long platform, float aspect) {
+		if (variant.equals(COLOR_STRIP)) return new int[]{1, 64};
 		final int resolution = 32 << Math.max(0, Math.min(5, Config.getClient().getDynamicTextureResolution()));
 		final int baseHeight;
 		if (variant.equals(APG_STATION_NAME)) {
@@ -202,30 +223,45 @@ public final class PlatformUiSystem {
 		}
 		final int height = Math.max(1, Math.min(baseHeight, (int) Math.min(4096 / (double) aspect, Math.sqrt(4194304 / (double) aspect))));
 		final int width = Math.max(1, Math.min(Math.min(4096, 4194304 / height), Math.round(height * aspect)));
-		return display.texture(platform, variant, direction, width, height, projectedSize);
+		return new int[]{width, height};
 	}
 
 	/** The anchor/center is identical for every block of a connected display group. */
-	public static void findPlatform(BlockPos center, Consumer<Platform> consumer) {
+	public static void findPlatform(BlockPos center, long selectedPlatform, Consumer<Platform> consumer) {
+		if (selectedPlatform != 0) {
+			final Platform platform = MinecraftClientData.getInstance().platformIdMap.get(selectedPlatform);
+			if (platform != null) consumer.accept(platform);
+			return;
+		}
 		refreshDataCache();
 		final long key = center.asLong();
-		if (!platformIds.containsKey(key)) {
-			platformIds.put(key, null);
-			InitClient.findClosePlatform(center, 5, platform -> platformIds.put(key, platform.getId()));
-		}
+		final MinecraftClientData data = MinecraftClientData.getInstance();
 		final Long id = platformIds.get(key);
-		if (id != null) {
-			final Platform platform = MinecraftClientData.getInstance().platformIdMap.get(id.longValue());
-			if (platform != null) consumer.accept(platform);
+		final Platform cached = id == null ? null : data.platformIdMap.get(id.longValue());
+		if (cached != null) {
+			consumer.accept(cached);
+			return;
 		}
+		// A missing or stale platform is never a valid cache entry.
+		platformIds.remove(key);
+		data.findClosePlatform(Init.blockPosToPosition(center), 5, platform -> {
+			platformIds.put(key, platform.getId());
+			consumer.accept(platform);
+		});
 	}
 
 	private static void refreshDataCache() {
 		final long revision = dataRevision.get();
-		if (cachedRevision != revision) {
+		final MinecraftClientData world = MinecraftClientData.getInstance();
+		final long worldRevision = world.getDataRevision();
+		// The first rendered frame can precede the initial GET_DATA response.
+		// Discard cached misses as soon as station/platform data arrives.
+		if (cachedRevision != revision || cachedWorld.get() != world || cachedWorldRevision != worldRevision) {
 			snapshots.clear();
 			platformIds.clear();
 			cachedRevision = revision;
+			cachedWorld = new WeakReference<>(world);
+			cachedWorldRevision = worldRevision;
 		}
 	}
 
@@ -242,22 +278,15 @@ public final class PlatformUiSystem {
 		return result;
 	}
 
-	static Identifier preview(String style, boolean apg, int direction, int width, int height) {
-		final Style selected = styles.get(style);
-		if (selected == null) return null;
-		final String[] variants = apg ? new String[]{APG_ARROW, APG_ROUTE, APG_STATION_NAME, COLOR_STRIP} :
-				new String[]{PSD_ARROW, PSD_ROUTE, COLOR_STRIP};
-		for (String variant : variants) {
-			final Display display = selected.pages.get(variant);
-			if (display != null) return display.preview(variant, direction, width, height);
-		}
-		return null;
+	static Identifier preview(String style, String variant, int direction, int width, int height) {
+		final Display display = display(style, variant);
+		return display == null ? null : display.preview(variant, direction, width, height);
 	}
 
-	/** Resolve the preview canvas in framebuffer pixels, with a bounded size for large GUI scales. */
-	static int[] previewSize(int logicalWidth, int logicalHeight, double pixelScale) {
-		final double density = Math.min(Math.max(2, pixelScale), Math.min(1024D / logicalWidth, 256D / logicalHeight));
-		return new int[]{Math.max(1, (int) Math.ceil(logicalWidth * density)), Math.max(1, (int) Math.ceil(logicalHeight * density))};
+	/** Fit the world texture into the thumbnail without stretching its aspect ratio. */
+	static float[] fitPreview(int width, int height, int availableWidth, int availableHeight) {
+		final float fit = Math.min((float) availableWidth / width, (float) availableHeight / height);
+		return new float[]{width * fit, height * fit};
 	}
 
 	static UiRuntime.PreparedPage selectorPage() {

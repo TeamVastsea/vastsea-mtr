@@ -18,6 +18,20 @@
         <Button position={[8 + i * 77, 92]} size="73 20" buttonWidth={73} label={label} action={actions[i]} hovered={settings.hover == actions[i]} selected={settings.direction == i}/>
     </For>
 
-    <Button position="16 131" size="140 20" buttonWidth={140} label={settings.cancelLabel} action="cancel" hovered={settings.hover == 'cancel'} selected={false}/>
-    <Button position="164 131" size="140 20" buttonWidth={140} label={settings.saveLabel} action="save" hovered={settings.hover == 'save'} selected={false}/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 126" color="#404040" fontSize="9">{settings.platformLabel}</String>
+    <Rect position="8 132" size="230 20" color="#a0a0a0"/>
+    <Rect position="9 133" size="228 18" color="black"/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="123 146" align="center" color="white" fontSize="9" maxWidth="220">{settings.platformSelection}</String>
+    <Hit position="8 132" size="230 20" action="choose_platform"/>
+    <Button position="242 132" size="70 20" buttonWidth={70} label={settings.chooseLabel} action="choose_platform" hovered={settings.hover == 'choose_platform'} selected={false}/>
+
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="8 163" color="#404040" fontSize="9">{settings.routeLabel}</String>
+    <Rect position="8 169" size="230 20" color="#a0a0a0"/>
+    <Rect position="9 170" size="228 18" color="black"/>
+    <String font="mtr:font/noto-serif-cjk-tc-semibold.ttf" native="true" position="123 183" align="center" color="white" fontSize="9" maxWidth="220">{settings.routeSelection}</String>
+    <Hit position="8 169" size="230 20" action="choose_routes"/>
+    <Button position="242 169" size="70 20" buttonWidth={70} label={settings.chooseLabel} action="choose_routes" hovered={settings.hover == 'choose_routes'} selected={false}/>
+
+    <Button position="16 203" size="140 20" buttonWidth={140} label={settings.cancelLabel} action="cancel" hovered={settings.hover == 'cancel'} selected={false}/>
+    <Button position="164 203" size="140 20" buttonWidth={140} label={settings.saveLabel} action="save" hovered={settings.hover == 'save'} selected={false}/>
 </UI>

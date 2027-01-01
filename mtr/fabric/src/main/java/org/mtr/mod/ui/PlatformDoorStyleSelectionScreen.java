@@ -3,7 +3,6 @@ package org.mtr.mod.ui;
 import org.mtr.mapping.holder.ClickableWidget;
 import org.mtr.mapping.holder.Identifier;
 import org.mtr.mapping.holder.MinecraftClient;
-import org.mtr.mapping.holder.Window;
 import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.GuiDrawing;
 import org.mtr.mapping.mapper.TextFieldWidgetExtension;
@@ -20,8 +19,12 @@ import static org.mtr.mod.ui.PlatformDoorConfigScreen.label;
 final class PlatformDoorStyleSelectionScreen extends MTRScreenBase {
 	static final int WIDTH = 360, HEIGHT = 238;
 	private final boolean apg;
+	private final String previewVariant;
 	private final String selected;
 	private final int direction;
+	private final float aspect;
+	private final long platformId;
+	private final Set<Long> routeIds;
 	private final Consumer<String> choose;
 	private String query = "";
 	private int scroll;
@@ -30,11 +33,15 @@ final class PlatformDoorStyleSelectionScreen extends MTRScreenBase {
 	private UiRuntime.PreparedPage prepared;
 	private UiSurface<Void> surface;
 
-	PlatformDoorStyleSelectionScreen(PlatformDoorConfigScreen previous, boolean apg, String selected, int direction, Consumer<String> choose) {
+	PlatformDoorStyleSelectionScreen(PlatformDoorConfigScreen previous, boolean apg, String previewVariant, String selected, int direction, float aspect, long platformId, Set<Long> routeIds, Consumer<String> choose) {
 		super(previous);
 		this.apg = apg;
+		this.previewVariant = previewVariant;
 		this.selected = selected;
 		this.direction = direction;
+		this.aspect = aspect;
+		this.platformId = platformId;
+		this.routeIds = routeIds;
 		this.choose = choose;
 		available = PlatformDoorConfigScreen.styles(apg, selected);
 	}
@@ -95,17 +102,19 @@ final class PlatformDoorStyleSelectionScreen extends MTRScreenBase {
 		if (texture != null) {
 			drawTexture(graphics, texture, x, y, (float) (WIDTH * scale), (float) (HEIGHT * scale));
 			final List<List<Object>> commands = surface.displayedCommands(this);
-			final Window window = MinecraftClient.getInstance().getWindow();
-			final double pixelScale = scale * Math.max((double) window.getFramebufferWidth() / Math.max(1, window.getScaledWidth()),
-					(double) window.getFramebufferHeight() / Math.max(1, window.getScaledHeight()));
 			for (List<Object> command : commands) {
 				if (!"Hit".equals(command.get(0)) || !command.get(3).toString().startsWith("preview:")) continue;
 				final String style = command.get(3).toString().substring("preview:".length());
 				final int previewWidth = (int) command.get(4), previewHeight = (int) command.get(5);
-				final int[] size = PlatformUiSystem.previewSize(previewWidth, previewHeight, pixelScale);
-				final Identifier preview = PlatformUiSystem.preview(style, apg, direction, size[0], size[1]);
-				if (preview != null) drawTexture(graphics, preview, x + (int) command.get(1) * (float) scale,
-						y + (int) command.get(2) * (float) scale, previewWidth * (float) scale, previewHeight * (float) scale);
+				final int[] size = PlatformUiSystem.textureSize(previewVariant, platformId, aspect);
+				final Identifier preview = platformId == 0 ? PlatformUiSystem.preview(style, previewVariant, direction, size[0], size[1]) :
+						PlatformUiSystem.texture(style, previewVariant, platformId, routeIds, direction, aspect, size[0]);
+				if (preview != null) {
+					final float[] fitted = PlatformUiSystem.fitPreview(size[0], size[1], previewWidth, previewHeight);
+					final float fittedWidth = fitted[0], fittedHeight = fitted[1];
+					drawTexture(graphics, preview, x + ((int) command.get(1) + (previewWidth - fittedWidth) / 2) * (float) scale,
+							y + ((int) command.get(2) + (previewHeight - fittedHeight) / 2) * (float) scale, fittedWidth * (float) scale, fittedHeight * (float) scale);
+				}
 			}
 			UiNativeText.draw(graphics, commands, x, y, (float) scale);
 		} else {

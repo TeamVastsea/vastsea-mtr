@@ -19,6 +19,8 @@ import org.mtr.mod.data.IGui;
 import org.mtr.mod.generated.lang.TranslationProvider;
 
 import java.util.Locale;
+import java.util.Collections;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 public class RouteMapGenerator implements IGui {
@@ -68,8 +70,12 @@ public class RouteMapGenerator implements IGui {
 	}
 
 	public static NativeImage generateColorStrip(long platformId) {
+		return generateColorStrip(platformId, Collections.emptySet());
+	}
+
+	public static NativeImage generateColorStrip(long platformId, Set<Long> routeIds) {
 		try {
-			final IntArrayList colors = getRouteStream(platformId, (simplifiedRoute, currentStationIndex) -> {
+			final IntArrayList colors = getRouteStream(platformId, routeIds, (simplifiedRoute, currentStationIndex) -> {
 			});
 			if (colors.isEmpty()) {
 				final NativeImage nativeImage = new NativeImage(NativeImageFormat.getAbgrMapped(), 1, 1, false);
@@ -278,13 +284,17 @@ public class RouteMapGenerator implements IGui {
 	}
 
 	public static NativeImage generateDirectionArrow(long platformId, boolean hasLeft, boolean hasRight, HorizontalAlignment horizontalAlignment, boolean showToString, float paddingScale, float aspectRatio, int backgroundColor, int textColor, int transparentColor) {
+		return generateDirectionArrow(platformId, hasLeft, hasRight, horizontalAlignment, showToString, paddingScale, aspectRatio, backgroundColor, textColor, transparentColor, Collections.emptySet());
+	}
+
+	public static NativeImage generateDirectionArrow(long platformId, boolean hasLeft, boolean hasRight, HorizontalAlignment horizontalAlignment, boolean showToString, float paddingScale, float aspectRatio, int backgroundColor, int textColor, int transparentColor, Set<Long> routeIds) {
 		if (aspectRatio <= 0) {
 			return null;
 		}
 
 		try {
 			final ObjectArrayList<String> destinations = new ObjectArrayList<>();
-			final IntArrayList colors = getRouteStream(platformId, (simplifiedRoute, currentStationIndex) -> {
+			final IntArrayList colors = getRouteStream(platformId, routeIds, (simplifiedRoute, currentStationIndex) -> {
 				final String tempMarker;
 				switch (simplifiedRoute.getCircularState()) {
 					case CLOCKWISE:
@@ -375,13 +385,17 @@ public class RouteMapGenerator implements IGui {
 	}
 
 	public static NativeImage generateRouteMap(long platformId, boolean vertical, boolean flip, float aspectRatio, boolean transparentWhite) {
+		return generateRouteMap(platformId, vertical, flip, aspectRatio, transparentWhite, Collections.emptySet());
+	}
+
+	public static NativeImage generateRouteMap(long platformId, boolean vertical, boolean flip, float aspectRatio, boolean transparentWhite, Set<Long> routeIds) {
 		if (aspectRatio <= 0) {
 			return null;
 		}
 
 		try {
 			final ObjectArrayList<ObjectIntImmutablePair<SimplifiedRoute>> routeDetails = new ObjectArrayList<>();
-			getRouteStream(platformId, (simplifiedRoute, currentStationIndex) -> routeDetails.add(new ObjectIntImmutablePair<>(simplifiedRoute, currentStationIndex)));
+			getRouteStream(platformId, routeIds, (simplifiedRoute, currentStationIndex) -> routeDetails.add(new ObjectIntImmutablePair<>(simplifiedRoute, currentStationIndex)));
 			final int routeCount = routeDetails.size();
 
 			if (routeCount > 0) {
@@ -523,9 +537,13 @@ public class RouteMapGenerator implements IGui {
 	}
 
 	public static IntArrayList getRouteStream(long platformId, BiConsumer<SimplifiedRoute, Integer> nonTerminatingCallback) {
+		return getRouteStream(platformId, Collections.emptySet(), nonTerminatingCallback);
+	}
+
+	public static IntArrayList getRouteStream(long platformId, Set<Long> routeIds, BiConsumer<SimplifiedRoute, Integer> nonTerminatingCallback) {
 		final IntArrayList colors = new IntArrayList();
 		final IntArrayList terminatingColors = new IntArrayList();
-		MinecraftClientData.getInstance().simplifiedRoutes.stream().filter(simplifiedRoute -> simplifiedRoute.getPlatformIndex(platformId) >= 0 && !simplifiedRoute.getName().isEmpty()).sorted().forEach(simplifiedRoute -> {
+		MinecraftClientData.getInstance().simplifiedRoutes.stream().filter(simplifiedRoute -> (routeIds.isEmpty() || routeIds.contains(simplifiedRoute.getId())) && simplifiedRoute.getPlatformIndex(platformId) >= 0 && !simplifiedRoute.getName().isEmpty()).sorted().forEach(simplifiedRoute -> {
 			final int currentStationIndex = simplifiedRoute.getPlatformIndex(platformId);
 			if (currentStationIndex < simplifiedRoute.getPlatforms().size() - 1) {
 				nonTerminatingCallback.accept(simplifiedRoute, currentStationIndex);

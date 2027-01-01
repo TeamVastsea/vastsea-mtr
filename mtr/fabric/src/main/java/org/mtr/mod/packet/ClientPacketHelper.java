@@ -73,8 +73,8 @@ public final class ClientPacketHelper {
 		}
 	}
 
-	public static void openPlatformDoorSettings(BlockPos pos, String style, int direction, boolean apg) {
-		MinecraftClient.getInstance().openScreen(new Screen(new org.mtr.mod.ui.PlatformDoorConfigScreen(pos, style, direction, apg)));
+	public static void openPlatformDoorSettings(BlockPos pos, String style, int direction, boolean apg, String previewVariant, long platformId, java.util.Set<Long> routeIds) {
+		MinecraftClient.getInstance().openScreen(new Screen(new org.mtr.mod.ui.PlatformDoorConfigScreen(pos, style, direction, apg, previewVariant, platformId, routeIds)));
 	}
 
 	public static void openPIDSConfigScreen(BlockPos blockPos, int maxArrivals) {
