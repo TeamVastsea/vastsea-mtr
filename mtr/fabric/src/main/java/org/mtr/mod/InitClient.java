@@ -368,6 +368,7 @@ public final class InitClient {
 		REGISTRY_CLIENT.setupPackets(new Identifier(Init.MOD_ID, "packet"));
 
 		REGISTRY_CLIENT.eventRegistryClient.registerClientJoin(() -> {
+			UiRuntime.clearWorld();
 			MinecraftClientData.reset();
 			DynamicTextureCache.instance = new DynamicTextureCache();
 			lastMillis = System.currentTimeMillis();
@@ -436,6 +437,8 @@ public final class InitClient {
 				// If world or dimension changed, reset the data
 				if (lastClientWorld == null || !lastClientWorld.equals(clientWorld)) {
 					lastClientWorld = clientWorld;
+					UiRuntime.clearWorld();
+					org.mtr.mod.ui.PlatformUiSystem.invalidateData();
 					MinecraftClientData.reset();
 					lastDataRequestPosition = null;
 					if (DistantHorizonsCompat.instance != null) {
@@ -529,8 +532,7 @@ public final class InitClient {
 	}
 
 	public static void findClosePlatform(BlockPos blockPos, int radius, Consumer<Platform> consumer) {
-		final Position position = Init.blockPosToPosition(blockPos);
-		MinecraftClientData.getInstance().platforms.stream().filter(platform -> platform.closeTo(Init.blockPosToPosition(blockPos), radius)).min(Comparator.comparingDouble(platform -> platform.getApproximateClosestDistance(position, MinecraftClientData.getInstance()))).ifPresent(consumer);
+		MinecraftClientData.getInstance().findClosePlatform(Init.blockPosToPosition(blockPos), radius, consumer);
 	}
 
 	@Nullable

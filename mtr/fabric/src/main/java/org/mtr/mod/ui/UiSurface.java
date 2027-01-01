@@ -65,6 +65,13 @@ final class UiSurface<S> {
 				throw e;
 			}
 		}
+		if (screen.texture != null && !screen.texture.valid) {
+			UiTexturePool.release(screen.texture);
+			screen.texture = null;
+			screen.lastCommands = null;
+			screen.lastInputs = null;
+			screen.nextUpdate = screen.nextSample = 0;
+		}
 		screen.lastSeen = now;
 		if (screen.pending == null && due(now, screen.nextUpdate) && due(now, screen.nextSample) && (screen.lastInputs == null || !page.dependencies.isEmpty())) {
 			final double period = Math.max(interval, projectedSize < 12 ? 200 : projectedSize < 30 ? 100 : 0);
@@ -177,7 +184,7 @@ final class UiSurface<S> {
 
 		void submit(long now) {
 			final Map<String, Object> snapshot = requested;
-			final List<List<Object>> previous = lastCommands;
+			final List<List<Object>> previous = texture == null || !texture.valid ? null : lastCommands;
 			lastInputs = requestedDependencies;
 			requested = null;
 			requestedDependencies = null;
