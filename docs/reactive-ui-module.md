@@ -205,6 +205,7 @@ CEL 表达式中的比较运算符可以直接写成 `<`、`>`、`<=`、`>=`，�
 | `name.split('|')` | 按字面分隔符分段 |
 | `stations.map(s, s.name.variants[0])` | 映射列表 |
 | `stations.filter(s, s.interchanges.size() > 0)` | 筛选换乘站 |
+| `allRoutes.filterText(['name.raw'], ['Airport Express'], ['City '])` | 按一个或多个文本字段路径进行精确值或前缀筛选，忽略字段首尾空白，保留原记录顺序。避免大型列表的 CEL 逐项计算开销。 |
 | `math.greatest(1, count)` | 取最大值 |
 | `math.least(5, count)` | 取最小值 |
 | `regex.extractAll('Line 12', '[0-9]+')` | 提取数字片段 |
@@ -222,6 +223,8 @@ CEL 表达式中的比较运算符可以直接写成 `<`、`>`、`<=`、`>=`，�
 运行时使用 CEL 标准函数、宏及内置扩展。UI 表达式不能调用 Java 类、文件系统或网络接口，也不能修改车辆状态。
 
 ## 6. 游戏内数据输入
+
+车辆与站台 UI 可声明额外的 `allRoutes: List<RouteInfo>` 参数，以读取当前世界的全网路线列表。每项包含 `id`、`name`（Translatable）、`number`、`color`、`hidden`。列表复用已有仪表盘数据请求与更新，仅在页面使用该参数时获取。资源包可使用 `<Let>` 加上 CEL 的列表表达式处理路线，依赖未变化时运行时复用计算结果。离线预览快照需提供 `allRoutes` 数组。
 
 入口在 `params` 中声明需要的字段即可使用。未使用的输入无需声明。以下是当前内置记录类型及字段。
 

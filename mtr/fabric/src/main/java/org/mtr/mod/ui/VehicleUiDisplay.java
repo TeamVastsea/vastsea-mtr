@@ -128,6 +128,7 @@ final class VehicleUiDisplay {
 	}
 
 	private void snapshot(VehicleExtension vehicle, int index, long now, boolean left, boolean right, VehicleState screen, Map<String, Object> inputs) {
+		if (page.inputs.contains("allRoutes")) inputs.put("allRoutes", UiInputs.allRoutes());
 		final VehicleExtraData data = vehicle.vehicleExtraData;
 		final boolean atStation = !vehicle.isMoving() && data.getThisStationId() != 0 && data.getDoorMultiplier() > 0;
 		if (page.inputs.contains("route") || page.inputs.contains("stations")) {

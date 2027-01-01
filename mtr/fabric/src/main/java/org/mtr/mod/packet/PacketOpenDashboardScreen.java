@@ -14,6 +14,7 @@ import org.mtr.mapping.holder.ServerWorld;
 import org.mtr.mapping.tool.PacketBufferReceiver;
 import org.mtr.mapping.tool.PacketBufferSender;
 import org.mtr.mod.client.MinecraftClientData;
+import org.mtr.mod.InitClient;
 
 import javax.annotation.Nonnull;
 
@@ -22,6 +23,7 @@ public final class PacketOpenDashboardScreen extends PacketRequestResponseBase {
 	private final TransportMode transportMode;
 	private final ScreenType screenType;
 	private final long dataId;
+	private static long nextListRequestId = -1;
 
 	public PacketOpenDashboardScreen(PacketBufferReceiver packetBufferReceiver) {
 		super(packetBufferReceiver);
@@ -54,8 +56,12 @@ public final class PacketOpenDashboardScreen extends PacketRequestResponseBase {
 
 	@Override
 	protected void runClientInbound(JsonReader jsonReader) {
-		new ListDataResponse(jsonReader, MinecraftClientData.getDashboardInstance()).write();
-		ClientPacketHelper.openDashboardScreen(transportMode, screenType, dataId);
+		final MinecraftClientData dashboard = MinecraftClientData.getDashboardInstance();
+		final boolean dataOnly = screenType == ScreenType.DEFAULT && dataId < 0;
+		if (dataOnly && !dashboard.acceptsListDataResponse(dataId)) return;
+		new ListDataResponse(jsonReader, dashboard).write();
+		dashboard.markListDataLoaded();
+		if (!dataOnly) ClientPacketHelper.openDashboardScreen(transportMode, screenType, dataId);
 	}
 
 	@Override
@@ -85,6 +91,13 @@ public final class PacketOpenDashboardScreen extends PacketRequestResponseBase {
 	@Override
 	protected PacketRequestResponseBase.ResponseType responseType() {
 		return PacketRequestResponseBase.ResponseType.PLAYER;
+	}
+
+	/** Reuse LIST_DATA without opening a screen; negative DEFAULT IDs are request tokens echoed by the server. */
+	public static void requestListDataIfNeeded() {
+		if (MinecraftClientData.getDashboardInstance().beginListDataRequest(nextListRequestId)) {
+			InitClient.REGISTRY_CLIENT.sendPacketToServer(new PacketOpenDashboardScreen("{}", TransportMode.TRAIN, ScreenType.DEFAULT, nextListRequestId--));
+		}
 	}
 
 	public static void sendDirectlyToServer(ServerWorld serverWorld, ServerPlayerEntity serverPlayerEntity, TransportMode transportMode) {
