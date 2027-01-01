@@ -25,6 +25,7 @@ final class UiTypes implements CelTypeProvider {
 		fields.put("Interchange", fields("name: Translatable, color: Color, station: Translatable"));
 		fields.put("Station", fields("name: Translatable, id: Long, interchanges: List<Interchange>"));
 		fields.put("PlatformDisplay", fields("id: Long, variant: String, number: String, name: Translatable, namePrimary: String, nameSecondary: String, destination: Translatable, destinationPrimary: String, destinationSecondary: String, colors: List<Color>, routes: List<PlatformRoute>, segments: List<PlatformSegment>, nodes: List<PlatformNode>, fontSize: Int, labelWidth: Int, width: Int, height: Int, transparent: Boolean, direction: Int, arrowLeft: Boolean, arrowRight: Boolean, terminating: Boolean"));
+		fields.put("RouteInfo", fields("id: Long, name: Translatable, number: String, color: Color, hidden: Boolean"));
 		fields.put("PlatformRoute", fields("name: Translatable, color: Color, currentIndex: Int, destination: Translatable, stations: List<Station>"));
 		fields.put("PlatformSegment", fields("color: Color, points: List<List<Int>>"));
 		fields.put("PlatformNode", fields("x: Int, y: Int, markerHeight: Int, labelY: Int, below: Boolean, current: Boolean, passed: Boolean, primary: String, secondary: String, transfer: String, transferColors: List<Color>"));
@@ -85,6 +86,7 @@ final class UiTypes implements CelTypeProvider {
 			case "car": return "Car";
 			case "vehicle": return "Vehicle";
 			case "stations": return "List<Station>";
+			case "allRoutes": return "List<RouteInfo>";
 			default: return "";
 		}
 	}

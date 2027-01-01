@@ -118,7 +118,7 @@ public final class PlatformUiSystem {
 
 		private Display load(UiRuntime.Resources resources, String id, int fps) throws Exception {
 			final UiRuntime.PreparedPage page = resources.load(id);
-			page.page.validateHostInputs(input -> input.equals("platform") ? "PlatformDisplay" : null);
+			page.page.validateHostInputs(input -> input.equals("platform") ? "PlatformDisplay" : input.equals("allRoutes") ? UiTypes.defaultInputType(input) : null);
 			return new Display(page, fps);
 		}
 	}
@@ -155,6 +155,7 @@ public final class PlatformUiSystem {
 			final List<Object> key = Arrays.asList("preview", variant, direction, width, height);
 			return surface.sample(key, width, MainRenderer.getTimerMillis(), (state, inputs) -> {
 				refreshDataCache();
+				if (page.page.inputs.contains("allRoutes")) inputs.put("allRoutes", Collections.emptyList());
 				if (page.page.inputs.contains("platform")) inputs.put("platform", snapshots.computeIfAbsent(key,
 						ignored -> PlatformUiData.preview(variant, direction, width, height)));
 			});
@@ -166,6 +167,7 @@ public final class PlatformUiSystem {
 			final List<Object> key = Arrays.asList(platform, variant, direction, width, height, includeRoutes);
 			return surface.sample(key, projectedSize, MainRenderer.getTimerMillis(), (state, inputs) -> {
 				refreshDataCache();
+				if (page.page.inputs.contains("allRoutes")) inputs.put("allRoutes", UiInputs.allRoutes());
 				if (page.page.inputs.contains("platform")) inputs.put("platform", snapshots.computeIfAbsent(key, ignored -> PlatformUiData.snapshot(platform, variant, direction, width, height, includeRoutes)));
 			});
 		}

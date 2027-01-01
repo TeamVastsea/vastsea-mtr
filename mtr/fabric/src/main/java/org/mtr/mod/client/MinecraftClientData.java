@@ -34,6 +34,8 @@ public final class MinecraftClientData extends ClientData {
 	public final ObjectArrayList<DashboardListItem> railActions = new ObjectArrayList<>();
 
 	private final LongAVLTreeSet routeIdsWithDisabledAnnouncements = new LongAVLTreeSet();
+	private long dataRevision, listRequestId, listRequestTime;
+	private boolean listDataLoaded;
 
 	private static MinecraftClientData instance = new MinecraftClientData();
 	private static MinecraftClientData dashboardInstance = new MinecraftClientData();
@@ -76,6 +78,28 @@ public final class MinecraftClientData extends ClientData {
 		}));
 
 		simplifiedRoutes.forEach(simplifiedRoute -> simplifiedRouteIdMap.put(simplifiedRoute.getId(), simplifiedRoute));
+		dataRevision++;
+	}
+
+	public long getDataRevision() {
+		return dataRevision;
+	}
+
+	public boolean beginListDataRequest(long requestId) {
+		final long now = System.nanoTime();
+		if (listDataLoaded || listRequestId != 0 && now - listRequestTime < java.util.concurrent.TimeUnit.SECONDS.toNanos(10)) return false;
+		listRequestId = requestId;
+		listRequestTime = now;
+		return true;
+	}
+
+	public boolean acceptsListDataResponse(long requestId) {
+		return listRequestId == requestId;
+	}
+
+	public void markListDataLoaded() {
+		listDataLoaded = true;
+		listRequestId = 0;
 	}
 
 	@Nullable

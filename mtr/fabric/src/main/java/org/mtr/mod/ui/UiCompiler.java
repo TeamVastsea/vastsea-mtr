@@ -84,6 +84,8 @@ final class UiCompiler {
 				.setStandardMacros(CelStandardMacro.STANDARD_MACROS)
 				.setOptions(CelOptions.current().maxParseRecursionDepth(64).maxExpressionCodePointSize(8192)
 						.maxParseExpressionNodeCount(2048).comprehensionMaxIterations(4096).maxRegexProgramSize(4096).build())
+				.addFunctionDeclarations(UiCollectionFunctions.declaration())
+				.addFunctionBindings(UiCollectionFunctions.binding())
 				.addCompilerLibraries(CelExtensions.strings(), CelExtensions.math(), CelExtensions.lists(),
 						CelExtensions.sets(), CelExtensions.optional(), CelExtensions.regex(), CelExtensions.encoders(CelOptions.DEFAULT),
 						CelExtensions.comprehensions(), CelExtensions.protos(), CelExtensions.bindings())
