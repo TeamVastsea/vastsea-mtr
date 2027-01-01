@@ -1,23 +1,37 @@
 <UI params="platform: PlatformDisplay">
     <Let name="f" value={platform.fontSize}/>
+    <Let name="small" value={math.greatest(1,f/2)}/>
+    <Let name="line" value={math.greatest(2,f/2)}/>
     <Let name="lw" value={platform.labelWidth}/>
+    <Let name="white" value={platform.transparent ? 'transparent' : 'white'}/>
     <If test={!platform.transparent}><Rect color="white"/></If>
     <For each="segment" of={platform.segments}>
         <Polygon points={segment.points} color={segment.color}/>
     </For>
     <For each="node" of={platform.nodes}>
-        <Rect position={[node.x - f / 3,node.y - f / 3]} size={[math.greatest(4,f * 2 / 3),node.markerHeight]} radius={f / 3} color={node.passed ? '#aaaaaa' : '#222222'}/>
-        <Rect position={[node.x - f / 5,node.y - f / 5]} size={[math.greatest(2,f * 2 / 5),math.greatest(2,node.markerHeight - f / 4)]} radius={f / 5} color="white"/>
+        <Let name="markerHeight" value={math.greatest(line*2,node.markerHeight)}/>
+        <Let name="extension" value={markerHeight-line*2}/>
+        <Let name="ink" value={node.passed ? '#aaaaaa' : 'black'}/>
+        <Let name="inner" value={math.greatest(1,line*70/100)}/>
+        <Rect position={[node.x-line,node.y-line]} size={[line*2,markerHeight]} radius={line} color={ink}/>
+        <Rect position={[node.x-inner,node.y-inner]} size={[inner*2,inner*2+extension]} radius={inner} color={white}/>
+
+        <Let name="labelHeight" value={f*5/4+(node.secondary == '' ? 0 : small*5/4)}/>
+        <Let name="labelTop" value={node.below ? node.y+extension+line*5/4 : node.y-line*5/4-labelHeight}/>
+        <Let name="labelWidth" value={math.greatest(1,math.least(lw,math.greatest(node.primary.size()*f,node.secondary.size()*small*6/10)))}/>
         <If test={node.current}>
-            <Rect position={[node.x - lw / 2,node.labelY - f]} size={[lw,f * 2]} color="black"/>
+            <Rect position={[node.x-labelWidth/2-small/4,labelTop-small/4]} size={[labelWidth+small/2,labelHeight+small/2]} color="black"/>
         </If>
-        <String position={[node.x,node.labelY]} align="center" maxWidth={lw} fontSize={f} color={node.current ? 'white' : node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{node.primary}</String>
-        <String position={[node.x,node.labelY + f * 3 / 4]} align="center" maxWidth={lw} fontSize={f * 2 / 3} color={node.current ? 'white' : node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-sans-semibold.ttf">{node.secondary}</String>
+        <String position={[node.x,labelTop+f]} align="center" maxWidth={lw} fontSize={f} color={node.current ? white : ink} font="mtr:font/source-han-sans-regular.otf">{node.primary}</String>
+        <String position={[node.x,labelTop+f*5/4+small]} align="center" maxWidth={lw} fontSize={small} color={node.current ? white : ink} font="mtr:font/noto-sans-semibold.ttf">{node.secondary}</String>
+
+        <!-- Transfer flags extend from the opposite side of the marker to its station label. -->
         <If test={node.transferColors.size() > 0 && !node.current}>
+            <Let name="flagY" value={node.below ? node.y-line*2 : node.y+extension}/>
             <For each="color" index="i" of={node.transferColors}>
-                <Rect position={[node.x - f / 2 + i * f / node.transferColors.size(),node.below ? node.y - f : node.y + node.markerHeight]} size={[math.greatest(1,f / node.transferColors.size()),f]} color={node.passed ? '#aaaaaa' : color}/>
+                <Rect position={[node.x-line/2+i*line/node.transferColors.size(),flagY]} size={[math.greatest(1,(i+1)*line/node.transferColors.size()-i*line/node.transferColors.size()),line*2]} color={node.passed ? '#aaaaaa' : color}/>
             </For>
-            <String position={[node.x,node.below ? node.y - f - 2 : node.y + node.markerHeight + f * 2]} align="center" fontSize={math.greatest(5,f / 2)} maxWidth={lw} color={node.passed ? '#aaaaaa' : 'black'} font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{node.transfer}</String>
+            <String position={[node.x,node.below ? flagY-small/4 : flagY+line*2+small]} align="center" fontSize={small} maxWidth={lw} color={ink} font="mtr:font/source-han-sans-regular.otf">{node.transfer}</String>
         </If>
     </For>
 </UI>

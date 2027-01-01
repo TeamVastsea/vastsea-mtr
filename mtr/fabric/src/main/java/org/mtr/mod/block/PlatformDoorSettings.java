@@ -6,6 +6,11 @@ import org.mtr.mod.Init;
 import org.mtr.mod.Items;
 import org.mtr.mod.packet.PacketOpenPlatformDoorSettings;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
 /** Resolves the continuous display panel independently of the glass/door model. */
 public final class PlatformDoorSettings {
 	public static final String DEFAULT_STYLE = "mtr:default";
@@ -17,6 +22,35 @@ public final class PlatformDoorSettings {
 	public static boolean isDisplay(BlockState state) {
 		return state.getBlock().data instanceof BlockPSDTop ||
 				state.getBlock().data instanceof BlockAPGGlass && IBlock.getStatePropertySafe(state, IBlock.HALF) == IBlock.DoubleBlockHalf.UPPER;
+	}
+
+	public enum DisplayType {
+		ARROW, ROUTE, NONE;
+
+		public String variant(boolean apg) {
+			switch (this) {
+				case ARROW: return apg ? "apg_arrow" : "psd_arrow";
+				case ROUTE: return apg ? "apg_route" : "psd_route";
+				default: return "color_strip";
+			}
+		}
+	}
+
+	public static DisplayType displayType(World world, BlockPos anchor, BlockState state) {
+		if (state.getBlock().data instanceof BlockAPGGlass) {
+			if (!isDisplay(state)) return DisplayType.NONE;
+			return (Math.floorMod(anchor.getX(), 8) < 4) == (Math.floorMod(anchor.getZ(), 8) < 4) ? DisplayType.ARROW : DisplayType.ROUTE;
+		}
+		final BlockPSDTop.EnumPersistent persistent = IBlock.getStatePropertySafe(state, BlockPSDTop.PERSISTENT);
+		switch (persistent) {
+			case ARROW: return DisplayType.ARROW;
+			case ROUTE: return DisplayType.ROUTE;
+			case BLANK: return DisplayType.NONE;
+			default:
+				final Block blockBelow = world.getBlockState(anchor.down()).getBlock();
+				if (blockBelow.data instanceof BlockPSDAPGDoorBase) return DisplayType.ARROW;
+				return blockBelow.data instanceof BlockPSDAPGGlassEndBase ? DisplayType.NONE : DisplayType.ROUTE;
+		}
 	}
 
 	public static BlockPos displayPosition(World world, BlockPos pos) {
@@ -62,7 +96,9 @@ public final class PlatformDoorSettings {
 			final Direction facing = IBlock.getStatePropertySafe(state, DirectionHelper.FACING);
 			final BlockPos anchor = target.offset(facing.rotateYCounterclockwise(), span(world, target, facing, true));
 			final BlockState anchorState = world.getBlockState(anchor);
-			Init.REGISTRY.sendPacketToClient(ServerPlayerEntity.cast(player), new PacketOpenPlatformDoorSettings(target, style(world, anchor), direction(anchorState), state.getBlock().data instanceof BlockAPGGlass));
+			final boolean apg = state.getBlock().data instanceof BlockAPGGlass;
+			final String previewVariant = displayType(world, anchor, anchorState).variant(apg);
+			Init.REGISTRY.sendPacketToClient(ServerPlayerEntity.cast(player), new PacketOpenPlatformDoorSettings(target, style(world, anchor), direction(anchorState), apg, previewVariant, platformId(world, anchor), routeIds(world, anchor)));
 		}
 		return target != null;
 	}
@@ -84,30 +120,66 @@ public final class PlatformDoorSettings {
 		return count;
 	}
 
+	/** A row may contain multiple independent display groups and, for APG, door gaps between the glass. */
+	private static List<BlockPos> rowDisplays(World world, BlockPos pos, Direction facing, boolean apg) {
+		final List<BlockPos> members = new ArrayList<>();
+		members.add(pos);
+		for (Direction step : new Direction[]{facing.rotateYCounterclockwise(), facing.rotateYClockwise()}) {
+			int gap = 0;
+			for (BlockPos next = pos.offset(step); world.isRegionLoaded(next, next); next = next.offset(step)) {
+				final BlockState state = world.getBlockState(next);
+				final Object block = state.getBlock().data;
+				final boolean rowMember = apg ? (block instanceof BlockAPGGlass || block instanceof BlockAPGDoor || block instanceof BlockAPGGlassEnd) &&
+						IBlock.getStatePropertySafe(state, IBlock.HALF) == IBlock.DoubleBlockHalf.UPPER : block instanceof BlockPSDTop;
+				if (!rowMember) {
+					if (state.isAir() && ++gap <= 2) continue;
+					if (!apg) {
+						final BlockState below = world.getBlockState(next.down());
+						if (below.getBlock().data instanceof BlockPSDDoor && IBlock.getStatePropertySafe(below, DirectionHelper.FACING) == facing) continue;
+					}
+					break;
+				}
+				if (IBlock.getStatePropertySafe(state, DirectionHelper.FACING) != facing) break;
+				gap = 0;
+				if (isDisplay(state)) members.add(next);
+			}
+		}
+		return members;
+	}
+
 	public static String style(World world, BlockPos pos) {
 		final BlockEntity entity = world.getBlockEntity(pos);
 		return entity != null && entity.data instanceof BlockPSDTop.BlockEntityBase ? ((BlockPSDTop.BlockEntityBase) entity.data).getUiStyle() : DEFAULT_STYLE;
+	}
+
+	public static long platformId(World world, BlockPos pos) {
+		final BlockEntity entity = world.getBlockEntity(pos);
+		return entity != null && entity.data instanceof BlockPSDTop.BlockEntityBase ? ((BlockPSDTop.BlockEntityBase) entity.data).getUiPlatformId() : 0;
+	}
+
+	public static Set<Long> routeIds(World world, BlockPos pos) {
+		final BlockEntity entity = world.getBlockEntity(pos);
+		return entity != null && entity.data instanceof BlockPSDTop.BlockEntityBase ? ((BlockPSDTop.BlockEntityBase) entity.data).getUiRouteIds() : Collections.emptySet();
 	}
 
 	public static int direction(BlockState state) {
 		return IBlock.getStatePropertySafe(state, state.getBlock().data instanceof BlockAPGGlass ? BlockAPGGlass.ARROW_DIRECTION : BlockPSDTop.ARROW_DIRECTION);
 	}
 
-	public static void update(World world, BlockPos pos, String style, int direction, PlayerEntity player) {
+	public static void update(World world, BlockPos pos, String style, int direction, long platformId, Set<Long> routeIds, PlayerEntity player) {
 		final BlockState state = world.getBlockState(pos);
 		if (!isDisplay(state) || !isStyleId(style) || direction < 0 || direction > 3) return;
 		final Direction facing = IBlock.getStatePropertySafe(state, DirectionHelper.FACING);
-		final int left = span(world, pos, facing, true), right = span(world, pos, facing, false);
-		for (int i = -left; i <= right; i++) {
-			if (!world.canPlayerModifyAt(player, pos.offset(facing.rotateYClockwise(), i))) return;
+		final List<BlockPos> row = rowDisplays(world, pos, facing, state.getBlock().data instanceof BlockAPGGlass);
+		for (BlockPos member : row) {
+			if (!world.canPlayerModifyAt(player, member)) return;
 		}
 		final Property<Integer> property = new Property<>((state.getBlock().data instanceof BlockAPGGlass ? BlockAPGGlass.ARROW_DIRECTION : BlockPSDTop.ARROW_DIRECTION).data);
-		for (int i = -left; i <= right; i++) {
-			final BlockPos member = pos.offset(facing.rotateYClockwise(), i);
+		for (BlockPos member : row) {
 			final BlockState memberState = world.getBlockState(member);
 			world.setBlockState(member, memberState.with(property, direction));
 			final BlockEntity entity = world.getBlockEntity(member);
-			if (entity != null && entity.data instanceof BlockPSDTop.BlockEntityBase) ((BlockPSDTop.BlockEntityBase) entity.data).setUiStyle(style);
+			if (entity != null && entity.data instanceof BlockPSDTop.BlockEntityBase) ((BlockPSDTop.BlockEntityBase) entity.data).setUiSettings(style, platformId, routeIds);
 		}
 	}
 

@@ -18,9 +18,9 @@ import java.util.*;
 
 /** Immutable station snapshots; the same route topology also powers the legacy route signs. */
 final class PlatformUiData {
-	static Map<String, Object> snapshot(long platformId, String variant, int direction, int width, int height, boolean includeRoutes) {
+	static Map<String, Object> snapshot(long platformId, Set<Long> routeIds, String variant, int direction, int width, int height, boolean includeRoutes) {
 		final ObjectArrayList<ObjectIntImmutablePair<SimplifiedRoute>> details = new ObjectArrayList<>();
-		final IntArrayList colors = RouteMapGenerator.getRouteStream(platformId, (route, index) -> details.add(new ObjectIntImmutablePair<>(route, index)));
+		final IntArrayList colors = RouteMapGenerator.getRouteStream(platformId, routeIds, (route, index) -> details.add(new ObjectIntImmutablePair<>(route, index)));
 		final Platform platform = MinecraftClientData.getInstance().platformIdMap.get(platformId);
 		final String name = platform == null || platform.area == null ? "" : platform.area.getName();
 		final String number = platform == null ? "" : platform.getName();
@@ -61,7 +61,7 @@ final class PlatformUiData {
 			final double yOffset = Math.abs(layout.bounds[1]) + 1;
 			final double rawHeight = yOffset + layout.bounds[2] + 1;
 			final double sx = width / rawWidth, sy = height / rawHeight;
-			fontSize = Math.max(6, (int) Math.min(sy / 4, sx / 5));
+			fontSize = Math.max(6, (int) Math.ceil(Math.min(sy, sx) / 4));
 			labelWidth = Math.max(12, (int) (sx * .45));
 			final double thickness = Math.max(2, Math.min(sx, sy) / 8);
 			final Set<String> common = new HashSet<>();
@@ -91,7 +91,7 @@ final class PlatformUiData {
 						}
 					});
 					final boolean below = position.isCommon ? Math.abs(i - current) % 2 == 0 : position.y >= 0;
-					final int markerHeight = Math.max(4, (int) (thickness * 1.6 + (position.isCommon ? Math.max(0, layout.colorIndices[layout.colorIndices.length - 1]) * sy * 3 / 16 : 0)));
+					final int markerHeight = Math.max(4, (int) (thickness * 2 + (position.isCommon ? Math.max(0, layout.colorIndices[layout.colorIndices.length - 1]) * sy * 3 / 16 : 0)));
 					final int labelY = below ? y + markerHeight + fontSize : y - fontSize - 4;
 					nodes.add(map("x", (long) x, "y", (long) y, "markerHeight", (long) markerHeight, "labelY", (long) labelY, "below", below, "current", i == current,
 							"passed", passed, "primary", primary(station.getStationName()), "secondary", secondary(station.getStationName()),
@@ -111,17 +111,17 @@ final class PlatformUiData {
 		final String[] names = {"西站|West", "中央|Central", "東站|East", "終點|Terminus"};
 		final String routeColor = "#287cbe";
 		final List<Object> stations = new ArrayList<>(), segments = new ArrayList<>(), nodes = new ArrayList<>();
-		final int fontSize = Math.max(4, height / 8), marker = Math.max(3, height / 10);
+		final int fontSize = Math.max(4, height / 8), marker = Math.max(3, fontSize);
 		for (int i = 0; i < names.length; i++) {
-			final int x = width * (direction == 2 ? 7 - i * 2 : i * 2 + 1) / 8;
+			final int x = width * (direction == 2 ? i * 2 + 1 : 7 - i * 2) / 8;
 			final int y = height / 2;
 			final boolean passed = i < 1;
 			stations.add(map("name", UiInputs.translate(names[i]), "id", (long) i + 1, "interchanges", Collections.emptyList()));
 			nodes.add(map("x", (long) x, "y", (long) y, "markerHeight", (long) marker,
-					"labelY", (long) (i % 2 == 0 ? y + marker + fontSize : y - fontSize - 2), "below", i % 2 == 0,
+					"labelY", (long) (Math.abs(i - 1) % 2 == 0 ? y + marker + fontSize : y - fontSize - 2), "below", Math.abs(i - 1) % 2 == 0,
 					"current", i == 1, "passed", passed, "primary", names[i].split("\\|")[0],
 					"secondary", names[i].split("\\|")[1], "transfer", "", "transferColors", Collections.emptyList()));
-			if (i + 1 < names.length) addSegment(segments, x, y, x + (direction == 2 ? -1 : 1) * width / 4.0, y, marker, passed ? "#aaaaaa" : routeColor);
+			if (i + 1 < names.length) addSegment(segments, x, y, x + (direction == 2 ? 1 : -1) * width / 4.0, y, marker / 2.0, passed ? "#aaaaaa" : routeColor);
 		}
 		final String destination = "往終點|To Terminus";
 		return map("id", 1L, "variant", variant, "number", "2", "name", UiInputs.translate(names[1]), "namePrimary", "中央", "nameSecondary", "Central",

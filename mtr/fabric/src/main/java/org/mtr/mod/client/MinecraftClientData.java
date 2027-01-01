@@ -17,7 +17,9 @@ import org.mtr.mod.data.VehicleExtension;
 import org.mtr.mod.screen.DashboardListItem;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -79,6 +81,11 @@ public final class MinecraftClientData extends ClientData {
 
 		simplifiedRoutes.forEach(simplifiedRoute -> simplifiedRouteIdMap.put(simplifiedRoute.getId(), simplifiedRoute));
 		dataRevision++;
+	}
+
+	public void findClosePlatform(Position position, int radius, Consumer<Platform> consumer) {
+		platforms.stream().filter(platform -> platform.closeTo(position, radius))
+				.min(Comparator.comparingDouble(platform -> platform.getApproximateClosestDistance(position, this))).ifPresent(consumer);
 	}
 
 	public long getDataRevision() {

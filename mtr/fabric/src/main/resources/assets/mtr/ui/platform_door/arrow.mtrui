@@ -1,25 +1,42 @@
 <UI params="platform: PlatformDisplay">
     <Let name="w" value={platform.width}/>
     <Let name="h" value={platform.height}/>
-    <Let name="tile" value={h / 2}/>
+    <Let name="padding" value={h / 4}/>
+    <Let name="tile" value={h - padding * 2}/>
+    <Let name="gap" value={tile / 4}/>
+    <Let name="step" value={tile + gap}/>
     <Let name="left" value={!platform.terminating && platform.arrowLeft}/>
     <Let name="right" value={!platform.terminating && platform.arrowRight}/>
-    <Let name="badgeX" value={platform.terminating ? w / 2 : left ? w / 2 - w / 4 : right ? w / 2 + w / 4 : w / 2 - w / 4}/>
-    <Let name="labelX" value={platform.arrowRight && !platform.arrowLeft ? w / 2 - tile / 2 : w / 2 + tile / 2}/>
+    <Let name="leftToRight" value={left || !right}/>
+    <Let name="font" value={math.greatest(1,tile * 3 / 5)}/>
+    <Let name="small" value={math.greatest(1,tile * 3 / 10)}/>
+    <Let name="leftSize" value={((left ? 1 : 0) + (leftToRight ? 1 : 0)) * step}/>
+    <Let name="rightSize" value={((right ? 1 : 0) + (leftToRight ? 0 : 1)) * step}/>
+    <Let name="labelWidth" value={math.greatest(1,math.least(w-leftSize-rightSize-padding*2,platform.labelWidth))}/>
+    <Let name="start" value={(w-leftSize-rightSize-labelWidth)/2}/>
+    <Let name="badgeLeft" value={platform.terminating ? (w-tile)/2 : leftToRight ? start+leftSize-step : start+leftSize+labelWidth+gap}/>
+    <Let name="labelX" value={leftToRight ? start+leftSize : start+leftSize+labelWidth}/>
+    <Let name="labelAlign" value={leftToRight ? 'left' : 'right'}/>
+    <Let name="primaryY" value={platform.destinationSecondary == '' ? h/2+font*2/5 : h/2+font/8}/>
     <If test={!platform.transparent}><Rect color="white"/></If>
-    <If test={platform.colors.size() == 0}>
-        <Rect position={[badgeX - tile / 2, h / 4]} size={[tile, tile]} radius={tile / 2} color="#555555"/>
-    </If>
+
+    <!-- The original MTR roundel divides multiple route colors into horizontal bands. -->
     <For each="color" index="i" of={platform.colors}>
-        <Clip position={[badgeX - tile / 2 + i * tile / platform.colors.size(), h / 4]} size={[(i + 1) * tile / platform.colors.size() - i * tile / platform.colors.size(),tile]}>
-            <Rect position={[-i * tile / platform.colors.size(),0]} size={[tile,tile]} radius={tile / 2} color={color}/>
+        <Clip position={[badgeLeft,padding+i*tile/platform.colors.size()]} size={[tile,(i+1)*tile/platform.colors.size()-i*tile/platform.colors.size()]}>
+            <Rect position={[0,-i*tile/platform.colors.size()]} size={[tile,tile]} radius={tile/2} color={color}/>
         </Clip>
     </For>
-    <String position={[badgeX, h * 5 / 8]} color="white" fontSize={tile * 2 / 3} align="center" maxWidth={tile - 2} font="mtr:font/noto-sans-semibold.ttf">{platform.number}</String>
+    <String position={[badgeLeft+tile/2,h/2+tile*9/32]} color={platform.transparent ? 'transparent' : 'white'} fontSize={tile*3/4} align="center" maxWidth={tile} font="mtr:font/noto-sans-semibold.ttf">{platform.number}</String>
+
     <If test={!platform.terminating}>
-        <String position={[labelX,h * 43 / 100]} fontSize={h / 4} align="center" maxWidth={w / 2} color="black" font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{platform.destinationPrimary}</String>
-        <String position={[labelX,h * 68 / 100]} fontSize={h / 7} align="center" maxWidth={w / 2} color="black" font="mtr:font/noto-sans-semibold.ttf">{platform.destinationSecondary}</String>
+        <String position={[labelX,primaryY]} fontSize={font} align={labelAlign} maxWidth={labelWidth} color="black" font="mtr:font/noto-serif-cjk-tc-semibold.ttf">{platform.destinationPrimary}</String>
+        <String position={[labelX,primaryY+small*5/4]} fontSize={small} align={labelAlign} maxWidth={labelWidth} color="black" font="mtr:font/noto-sans-semibold.ttf">{platform.destinationSecondary}</String>
     </If>
-    <If test={left}><Polygon points={[[h/8,h/2],[h*3/8,h/4],[h*3/8,h*3/8],[h*5/8,h*3/8],[h*5/8,h*5/8],[h*3/8,h*5/8],[h*3/8,h*3/4]]} color="black"/></If>
-    <If test={right}><Polygon points={[[w-h/8,h/2],[w-h*3/8,h/4],[w-h*3/8,h*3/8],[w-h*5/8,h*3/8],[w-h*5/8,h*5/8],[w-h*3/8,h*5/8],[w-h*3/8,h*3/4]]} color="black"/></If>
+    <!-- Match the original 64x64 arrow silhouette, including the wide horizontal shaft. -->
+    <If test={left}>
+        <Polygon position={[start,padding]} points={[[0,tile/2],[tile*3/8,tile/8],[tile*19/32,tile/8],[tile*9/32,tile*7/16],[tile,tile*7/16],[tile,tile*9/16],[tile*9/32,tile*9/16],[tile*19/32,tile*7/8],[tile*3/8,tile*7/8]]} color="black"/>
+    </If>
+    <If test={right}>
+        <Polygon position={[start+leftSize+labelWidth+rightSize-tile,padding]} points={[[tile,tile/2],[tile*5/8,tile/8],[tile*13/32,tile/8],[tile*23/32,tile*7/16],[0,tile*7/16],[0,tile*9/16],[tile*23/32,tile*9/16],[tile*13/32,tile*7/8],[tile*5/8,tile*7/8]]} color="black"/>
+    </If>
 </UI>

@@ -235,6 +235,9 @@ public final class UiRuntime {
 			visible.forEach(UiSurface::clear);
 			visible.clear();
 		}
+		// The previous world cannot hold upload slots while the next world requests its first frames.
+		requests.clear();
+		inFlight.clear();
 		if (initialized) Worker.executor.execute(UiTexturePool::clearRaster);
 		UiTexturePool.clear();
 	}

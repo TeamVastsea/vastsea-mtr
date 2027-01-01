@@ -29,7 +29,7 @@ final class UiTypes implements CelTypeProvider {
 		fields.put("PlatformRoute", fields("name: Translatable, color: Color, currentIndex: Int, destination: Translatable, stations: List<Station>"));
 		fields.put("PlatformSegment", fields("color: Color, points: List<List<Int>>"));
 		fields.put("PlatformNode", fields("x: Int, y: Int, markerHeight: Int, labelY: Int, below: Boolean, current: Boolean, passed: Boolean, primary: String, secondary: String, transfer: String, transferColors: List<Color>"));
-		fields.put("PlatformSettings", fields("apg: Boolean, style: String, styleId: String, index: Int, count: Int, direction: Int, title: String, styleLabel: String, directionLabel: String, choices: List<String>, saveLabel: String, cancelLabel: String, hover: String, chooseLabel: String"));
+		fields.put("PlatformSettings", fields("apg: Boolean, style: String, styleId: String, index: Int, count: Int, direction: Int, title: String, styleLabel: String, directionLabel: String, platformLabel: String, routeLabel: String, platformSelection: String, routeSelection: String, choices: List<String>, saveLabel: String, cancelLabel: String, hover: String, chooseLabel: String"));
 		fields.put("PlatformStyleSelection", fields("title: String, current: String, rows: List<PlatformStyleRow>, hover: String, chooseLabel: String, selectedLabel: String, emptyLabel: String, backLabel: String, searchLabel: String, scroll: Int, maxScroll: Int"));
 		fields.put("PlatformStyleRow", fields("id: String, name: String, category: Boolean, selected: Boolean, y: Int"));
 		for (Element child : UiComponent.children(root)) {

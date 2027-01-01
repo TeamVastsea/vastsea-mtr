@@ -203,79 +203,79 @@ java {
 }
 
 tasks.register("setupFiles") {
-	copy {
-		outputs.upToDateWhen { false }
-		from "src/main/mods.template.toml"
-		into "src/main/resources/META-INF"
-		filter(ReplaceTokens, tokens: ["minecraft": minecraftVersion, "version": version])
-		rename "(.+).template.toml", "\$1.toml"
-	}
-
-	delete fileTree("src/main/java/org/mtr/mod")
-	delete fileTree("src/main/java/org/mtr/legacy")
-	delete fileTree("src/main/resources/assets")
-	delete fileTree("src/main/resources/data")
-
-	copy {
-		outputs.upToDateWhen { false }
-		from "../fabric/src/main/java/org/mtr/mod"
-		into "src/main/java/org/mtr/mod"
-	}
-
-	copy {
-		outputs.upToDateWhen { false }
-		from "../fabric/src/main/java/org/mtr/legacy"
-		into "src/main/java/org/mtr/legacy"
-	}
-
-	copy {
-		outputs.upToDateWhen { false }
-		from "../fabric/src/main/java/org/mtr/core"
-		into "src/main/java/org/mtr/core"
-	}
-
-	copy {
-		outputs.upToDateWhen { false }
-		from "../fabric/src/main/resources/assets"
-		into "src/main/resources/assets"
-	}
-
-	copy {
-		outputs.upToDateWhen { false }
-		from "../fabric/src/main/resources/data"
-		into "src/main/resources/data"
-	}
-
-	if (buildTools.hasJadeSupport()) {
+	outputs.upToDateWhen { false }
+	doLast {
 		copy {
-			outputs.upToDateWhen { false }
-			from "../fabric/src/main/JadeConfigTemplate.java"
-			into "src/main/java/org/mtr/init"
-			rename "(.+)Template.java", "\$1.java"
+			from "src/main/mods.template.toml"
+			into "src/main/resources/META-INF"
+			filter(ReplaceTokens, tokens: ["minecraft": minecraftVersion, "version": version])
+			rename "(.+).template.toml", "\$1.toml"
 		}
-	} else {
-		delete fileTree("src/main/java/org/mtr/init/JadeConfig.java")
-	}
 
-	if (buildTools.hasWthitSupport()) {
+		delete fileTree("src/main/java/org/mtr/mod")
+		delete fileTree("src/main/java/org/mtr/legacy")
+		delete fileTree("src/main/resources/assets")
+		delete fileTree("src/main/resources/data")
+
 		copy {
-			outputs.upToDateWhen { false }
-			from "../fabric/src/main/WthitConfigTemplate.java"
-			into "src/main/java/org/mtr/init"
-			rename "(.+)Template.java", "\$1.java"
+			from "../fabric/src/main/java/org/mtr/mod"
+			into "src/main/java/org/mtr/mod"
 		}
 
 		copy {
-			outputs.upToDateWhen { false }
-			from "../fabric/src/main/wthit_plugins_template.json"
-			into "src/main/resources"
-			rename "(.+)_template.json", "\$1.json"
+			from "../fabric/src/main/java/org/mtr/legacy"
+			into "src/main/java/org/mtr/legacy"
 		}
-	} else {
-		delete fileTree("src/main/java/org/mtr/init/WthitConfig.java")
-		delete fileTree("src/main/resources/wthit_plugins.json")
+
+		copy {
+			from "../fabric/src/main/java/org/mtr/core"
+			into "src/main/java/org/mtr/core"
+		}
+
+		copy {
+			from "../fabric/src/main/resources/assets"
+			into "src/main/resources/assets"
+		}
+
+		copy {
+			from "../fabric/src/main/resources/data"
+			into "src/main/resources/data"
+		}
+
+		if (buildTools.hasJadeSupport()) {
+			copy {
+					from "../fabric/src/main/JadeConfigTemplate.java"
+				into "src/main/java/org/mtr/init"
+				rename "(.+)Template.java", "\$1.java"
+			}
+		} else {
+			delete fileTree("src/main/java/org/mtr/init/JadeConfig.java")
+		}
+
+		if (buildTools.hasWthitSupport()) {
+			copy {
+					from "../fabric/src/main/WthitConfigTemplate.java"
+				into "src/main/java/org/mtr/init"
+				rename "(.+)Template.java", "\$1.java"
+			}
+
+			copy {
+					from "../fabric/src/main/wthit_plugins_template.json"
+				into "src/main/resources"
+				rename "(.+)_template.json", "\$1.json"
+			}
+		} else {
+			delete fileTree("src/main/java/org/mtr/init/WthitConfig.java")
+			delete fileTree("src/main/resources/wthit_plugins.json")
+		}
 	}
 }
+
+// All Forge runs and builds must consume current shared sources and assets.
+tasks.named("compileJava") { dependsOn tasks.named("setupFiles") }
+tasks.named("processResources") { dependsOn tasks.named("setupFiles") }
+tasks.named("sourcesJar") { dependsOn tasks.named("setupFiles") }
+tasks.named("javadoc") { dependsOn tasks.named("setupFiles") }
 
 build {
 	doLast {

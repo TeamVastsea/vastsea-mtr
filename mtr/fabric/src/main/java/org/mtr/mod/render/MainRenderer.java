@@ -258,6 +258,6 @@ public class MainRenderer extends EntityRenderer<EntityRendering> implements IGu
 	private static long getMillisElapsed() {
 		final long millisElapsed = InitClient.getGameMillis() - lastRenderedMillis;
 		final long gameMillisElapsed = (long) (MinecraftClient.getInstance().getLastFrameDuration() * 50);
-		return Math.abs(gameMillisElapsed - millisElapsed) < 50 ? gameMillisElapsed : millisElapsed;
+		return millisElapsed < 0 || Math.abs(gameMillisElapsed - millisElapsed) < 50 ? Math.max(0, gameMillisElapsed) : millisElapsed;
 	}
 }

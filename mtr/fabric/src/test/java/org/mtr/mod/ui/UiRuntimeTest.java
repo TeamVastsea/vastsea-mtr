@@ -78,6 +78,19 @@ class UiRuntimeTest {
 			assertFalse(other.hasInstance("platform"));
 			assertEquals(2, cleared.get());
 
+			// A new world can remount the same prepared page without a pack reload.
+			surface.sample("platform", 40, 2100, (state, inputs) -> inputs.put("label", "Central"));
+			assertTrue(surface.hasInstance("platform"));
+			UiRuntime.clearWorld();
+			assertFalse(surface.hasInstance("platform"));
+			surface.sample("platform", 40, 2200, (state, inputs) -> inputs.put("label", "Central"));
+			assertTrue(surface.hasInstance("platform"));
+			final long beforeReconnect = UiRuntime.statistics().get("expressionEvaluations");
+			UiRuntime.finishFrame(2200);
+			CompletableFuture.runAsync(() -> {}, worker.get()).get(10, TimeUnit.SECONDS);
+			assertTrue(UiRuntime.statistics().get("expressionEvaluations") > beforeReconnect);
+			UiRuntime.clearWorld();
+
 			new UiRuntime.Reload(() -> cache, id -> fail(id)).finish().join();
 			assertNull(surface.sample("platform", 40, 2000, (state, inputs) -> fail("Obsolete surface sampled")));
 			assertFalse(surface.hasInstance("platform"));

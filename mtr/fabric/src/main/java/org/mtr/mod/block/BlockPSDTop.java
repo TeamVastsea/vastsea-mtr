@@ -10,7 +10,11 @@ import org.mtr.mod.BlockEntityTypes;
 import org.mtr.mod.Items;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 public class BlockPSDTop extends BlockExtension implements IBlock, DirectionHelper, BlockWithEntity {
 
@@ -156,25 +160,43 @@ public class BlockPSDTop extends BlockExtension implements IBlock, DirectionHelp
 
 	public static class BlockEntityBase extends BlockEntityExtension {
 		private String uiStyle = PlatformDoorSettings.DEFAULT_STYLE;
+		private long uiPlatformId;
+		private Set<Long> uiRouteIds = Collections.emptySet();
 
 		@Override
 		public void readCompoundTag(CompoundTag tag) {
 			final String id = tag.getString("platform_ui_style");
 			uiStyle = PlatformDoorSettings.isStyleId(id) ? id : PlatformDoorSettings.DEFAULT_STYLE;
+			uiPlatformId = tag.getLong("platform_ui_platform");
+			final Set<Long> routes = new TreeSet<>();
+			for (long route : tag.getLongArray("platform_ui_routes")) routes.add(route);
+			uiRouteIds = Collections.unmodifiableSet(routes);
 		}
 
 		@Override
 		public void writeCompoundTag(CompoundTag tag) {
 			tag.putString("platform_ui_style", uiStyle);
+			tag.putLong("platform_ui_platform", uiPlatformId);
+			tag.putLongArray("platform_ui_routes", new ArrayList<>(uiRouteIds));
 		}
 
 		public String getUiStyle() {
 			return uiStyle;
 		}
 
-		public void setUiStyle(String style) {
-			if (!uiStyle.equals(style)) {
+		public long getUiPlatformId() {
+			return uiPlatformId;
+		}
+
+		public Set<Long> getUiRouteIds() {
+			return uiRouteIds;
+		}
+
+		public void setUiSettings(String style, long platformId, Set<Long> routeIds) {
+			if (!uiStyle.equals(style) || uiPlatformId != platformId || !uiRouteIds.equals(routeIds)) {
 				uiStyle = style;
+				uiPlatformId = platformId;
+				uiRouteIds = Collections.unmodifiableSet(new TreeSet<>(routeIds));
 				markDirty2();
 			}
 		}

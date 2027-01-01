@@ -1,15 +1,15 @@
 package org.mtr.mod.render;
 
-import org.mtr.mapping.holder.BlockPos;
 import org.mtr.mapping.holder.Identifier;
 import org.mtr.mod.ui.PlatformUiSystem;
 import org.mtr.mapping.holder.BlockState;
 import org.mtr.mapping.holder.Direction;
-import org.mtr.mapping.holder.World;
 import org.mtr.mod.block.BlockAPGGlass;
 import org.mtr.mod.block.IBlock;
 import org.mtr.mod.client.DynamicTextureCache;
 import org.mtr.mod.client.IDrawing;
+
+import java.util.Set;
 
 public class RenderAPGGlass extends RenderRouteBase<BlockAPGGlass.BlockEntity> {
 
@@ -21,24 +21,13 @@ public class RenderAPGGlass extends RenderRouteBase<BlockAPGGlass.BlockEntity> {
 	}
 
 	@Override
-	protected RenderType getRenderType(World world, BlockPos pos, BlockState state) {
-		if (IBlock.getStatePropertySafe(state, HALF) == DoubleBlockHalf.LOWER) {
-			return RenderType.NONE;
-		} else if ((Math.floorMod(pos.getX(), 8) < 4) == (Math.floorMod(pos.getZ(), 8) < 4)) {
-			return RenderType.ARROW;
-		} else {
-			return RenderType.ROUTE;
-		}
-	}
-
-	@Override
-	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light, String style, double projected) {
+	protected void renderAdditional(StoredMatrixTransformations storedMatrixTransformations, long platformId, BlockState state, int leftBlocks, int rightBlocks, Direction facing, int color, int light, String style, Set<Long> routeIds, double projected) {
 		if (IBlock.getStatePropertySafe(state, HALF) == DoubleBlockHalf.UPPER && leftBlocks + rightBlocks > 0) {
 			final boolean isLeft = isLeft(state);
 			final boolean isRight = isRight(state);
 			final Identifier strip = PlatformUiSystem.hasDisplay(style, PlatformUiSystem.COLOR_STRIP) ?
-					PlatformUiSystem.texture(style, PlatformUiSystem.COLOR_STRIP, platformId, 0, 1, projected) :
-					DynamicTextureCache.instance.getColorStrip(platformId).identifier;
+					PlatformUiSystem.texture(style, PlatformUiSystem.COLOR_STRIP, platformId, routeIds, 0, 1, projected) :
+					DynamicTextureCache.instance.getColorStrip(platformId, routeIds).identifier;
 			if (strip != null) MainRenderer.scheduleRender(strip, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
 				storedMatrixTransformations.transform(graphicsHolder, offset);
 				IDrawing.drawTexture(graphicsHolder, isLeft ? sidePadding : 0, COLOR_STRIP_START, 0, isRight ? 1 - sidePadding : 1, COLOR_STRIP_END, 0, facing, color, light);
@@ -49,7 +38,7 @@ public class RenderAPGGlass extends RenderRouteBase<BlockAPGGlass.BlockEntity> {
 			final float width = leftBlocks + rightBlocks + 1 - sidePadding * 2;
 			final float height = 1 - topPadding - bottomPadding;
 			final Identifier texture = PlatformUiSystem.hasDisplay(style, PlatformUiSystem.APG_STATION_NAME) ?
-					PlatformUiSystem.texture(style, PlatformUiSystem.APG_STATION_NAME, platformId, 0, width / height, projected) :
+					PlatformUiSystem.texture(style, PlatformUiSystem.APG_STATION_NAME, platformId, routeIds, 0, width / height, projected) :
 					DynamicTextureCache.instance.getSingleRowStationName(platformId, width / height).identifier;
 			if (texture != null) MainRenderer.scheduleRender(texture, false, QueuedRenderLayer.EXTERIOR, (graphicsHolder, offset) -> {
 				storedMatrixTransformations.transform(graphicsHolder, offset);
